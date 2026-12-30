@@ -85,7 +85,7 @@ public final class SoupClient implements ClientModInitializer {
         return zoomBefore + (zoomNow - zoomBefore) * partialTick;
     }
 
-    private static void renderHud(GuiGraphics g) {
+    public static void renderHud(GuiGraphics g) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.screen instanceof EditorScreen || mc.getDebugOverlay().showDebugScreen()) return;
         for (Module module : Module.values()) {

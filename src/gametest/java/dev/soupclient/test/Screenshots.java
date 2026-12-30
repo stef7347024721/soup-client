@@ -33,6 +33,7 @@ public class Screenshots implements FabricClientGameTest {
             context.runOnClient(mc -> mc.getToastManager().clear());
             context.waitTicks(5);
             context.takeScreenshot("1-hud");
+            context.runOnClient(HudBenchmark::run);
             shot(context, () -> new MenuScreen(null), "2-menu");
             shot(context, () -> new MenuScreen(null, Module.FPS), "3-opciones");
             context.runOnClient(mc -> SoupClient.config.waypoints.add(new Config.Waypoint("Base", 100, -60, 40, "overworld")));
