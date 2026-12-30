@@ -43,6 +43,34 @@ public final class Draw {
         round(g, x, y, w, h, radius, fill);
     }
 
+    private static final Identifier ROUND = Identifier.fromNamespaceAndPath(SoupClient.MOD_ID, "textures/hud/round.png");
+    private static final int CORNER = 16, TEX = 2 * CORNER + 2;
+
+    /** Fondo del HUD: nueve trozos de una textura teñida (9 quads en vez de decenas de fill). */
+    public static void panel(GuiGraphics g, int x, int y, int w, int h, int radius, int color, float s) {
+        g.pose().pushMatrix();
+        g.pose().scale(1 / s, 1 / s);
+        int left = Math.round(x * s), top = Math.round(y * s);
+        int width = Math.round((x + w) * s) - left, height = Math.round((y + h) * s) - top;
+        int r = Math.min(Math.round(radius * s), Math.min(width, height) / 2);
+        int right = left + width - r, bottom = top + height - r;
+        int midW = width - 2 * r, midH = height - 2 * r;
+        slice(g, left, top, 0, 0, r, r, CORNER, CORNER, color);
+        slice(g, left + r, top, CORNER, 0, midW, r, 2, CORNER, color);
+        slice(g, right, top, CORNER + 2, 0, r, r, CORNER, CORNER, color);
+        slice(g, left, top + r, 0, CORNER, r, midH, CORNER, 2, color);
+        slice(g, left + r, top + r, CORNER, CORNER, midW, midH, 2, 2, color);
+        slice(g, right, top + r, CORNER + 2, CORNER, r, midH, CORNER, 2, color);
+        slice(g, left, bottom, 0, CORNER + 2, r, r, CORNER, CORNER, color);
+        slice(g, left + r, bottom, CORNER, CORNER + 2, midW, r, 2, CORNER, color);
+        slice(g, right, bottom, CORNER + 2, CORNER + 2, r, r, CORNER, CORNER, color);
+        g.pose().popMatrix();
+    }
+
+    private static void slice(GuiGraphics g, int x, int y, int u, int v, int w, int h, int uw, int vh, int color) {
+        if (w > 0 && h > 0) g.blit(RenderPipelines.GUI_TEXTURED, ROUND, x, y, u, v, w, h, uw, vh, TEX, TEX, color);
+    }
+
     public static void push(GuiGraphics g, float x, float y, float scale) {
         g.pose().pushMatrix();
         g.pose().translate(x, y);

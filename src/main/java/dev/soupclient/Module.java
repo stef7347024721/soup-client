@@ -4,6 +4,7 @@ import dev.soupclient.gui.Draw;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.player.LocalPlayer;
@@ -42,6 +43,7 @@ public enum Module {
     private final List<String> raw = new ArrayList<>();
     private final ItemStack[] armor = new ItemStack[4];
     private int width, height;
+    private int measuredFont = -1;
 
     Module(boolean defaultEnabled, float defaultX, float defaultY) {
         this.defaultEnabled = defaultEnabled;
@@ -145,13 +147,17 @@ public enum Module {
             }
             default -> { }
         }
-        if (!next.equals(raw)) {
+        boolean changed = !next.equals(raw);
+        if (changed) {
             raw.clear();
             raw.addAll(next);
             lines.clear();
             for (String line : next) lines.add(Draw.text(line));
         }
-        measure(mc);
+        if (changed || measuredFont != fontGeneration) {
+            measure(mc);
+            measuredFont = fontGeneration;
+        }
     }
 
     private void measure(Minecraft mc) {
@@ -188,7 +194,7 @@ public enum Module {
             drawKeys(g, mc, pixels);
             return;
         }
-        if (settings.background) Draw.round(g, 0, 0, width, height, 5, 0xA6101116, pixels);
+        if (settings.background) Draw.panel(g, 0, 0, width, height, 5, 0xA6101116, pixels);
         if (this == ARMOR) {
             int row = 0;
             for (ItemStack stack : armor) {
@@ -204,23 +210,43 @@ public enum Module {
         }
     }
 
-    private static final Component W = Draw.text("W"), A = Draw.text("A"), S = Draw.text("S"), D = Draw.text("D"),
-            LMB = Draw.text("LMB"), RMB = Draw.text("RMB"), SPACE = Draw.text("———");
+    /** Cambia cuando cambia la fuente; los anchos cacheados se recalculan. */
+    private static int fontGeneration;
+    private static boolean unicode, japanese;
 
-    private void drawKeys(GuiGraphics g, Minecraft mc, float pixels) {
-        var o = mc.options;
-        key(g, mc, W, 21, 0, 20, 20, o.keyUp.isDown(), pixels);
-        key(g, mc, A, 0, 21, 20, 20, o.keyLeft.isDown(), pixels);
-        key(g, mc, S, 21, 21, 20, 20, o.keyDown.isDown(), pixels);
-        key(g, mc, D, 42, 21, 20, 20, o.keyRight.isDown(), pixels);
-        key(g, mc, LMB, 0, 42, 30, 20, o.keyAttack.isDown(), pixels);
-        key(g, mc, RMB, 32, 42, 30, 20, o.keyUse.isDown(), pixels);
-        key(g, mc, SPACE, 0, 64, 62, 14, o.keyJump.isDown(), pixels);
+    static void checkFont(Minecraft mc) {
+        boolean u = mc.options.forceUnicodeFont().get(), j = mc.options.japaneseGlyphVariants().get();
+        // Con la pantalla de carga se están recargando recursos (y con ellos las fuentes).
+        if (mc.getOverlay() != null || u != unicode || j != japanese) fontGeneration++;
+        unicode = u;
+        japanese = j;
     }
 
-    private void key(GuiGraphics g, Minecraft mc, Component label, int x, int y, int w, int h, boolean down, float pixels) {
-        if (down) Draw.round(g, x, y, w, h, 4, 0xE6FFFFFF, pixels);
-        else if (settings.background) Draw.round(g, x, y, w, h, 4, 0xA6101116, pixels);
-        g.drawString(mc.font, label, x + (w - mc.font.width(label)) / 2, y + (h - 8) / 2, down ? 0xFF101116 : settings.color, false);
+    private static final Component[] KEY_LABELS = {Draw.text("W"), Draw.text("A"), Draw.text("S"), Draw.text("D"),
+            Draw.text("LMB"), Draw.text("RMB"), Draw.text("———")};
+    private static final int[][] KEY_BOXES = {{21, 0, 20, 20}, {0, 21, 20, 20}, {21, 21, 20, 20}, {42, 21, 20, 20},
+            {0, 42, 30, 20}, {32, 42, 30, 20}, {0, 64, 62, 14}};
+    private static final int[] KEY_TEXT_X = new int[KEY_LABELS.length];
+    private static int keyTextFont = -1;
+    private KeyMapping[] keys;
+
+    private void drawKeys(GuiGraphics g, Minecraft mc, float pixels) {
+        if (keys == null) {
+            var o = mc.options;
+            keys = new KeyMapping[] {o.keyUp, o.keyLeft, o.keyDown, o.keyRight, o.keyAttack, o.keyUse, o.keyJump};
+        }
+        if (keyTextFont != fontGeneration) {
+            for (int i = 0; i < KEY_LABELS.length; i++) {
+                KEY_TEXT_X[i] = KEY_BOXES[i][0] + (KEY_BOXES[i][2] - mc.font.width(KEY_LABELS[i])) / 2;
+            }
+            keyTextFont = fontGeneration;
+        }
+        for (int i = 0; i < KEY_LABELS.length; i++) {
+            int[] box = KEY_BOXES[i];
+            boolean down = keys[i].isDown();
+            if (down) Draw.panel(g, box[0], box[1], box[2], box[3], 4, 0xE6FFFFFF, pixels);
+            else if (settings.background) Draw.panel(g, box[0], box[1], box[2], box[3], 4, 0xA6101116, pixels);
+            g.drawString(mc.font, KEY_LABELS[i], KEY_TEXT_X[i], box[1] + (box[3] - 8) / 2, down ? 0xFF101116 : settings.color, false);
+        }
     }
 }

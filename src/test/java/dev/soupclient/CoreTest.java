@@ -50,6 +50,28 @@ class CoreTest {
     }
 
     @Test
+    void savesAreGroupedAndFlushedOnClose(@TempDir Path dir) throws Exception {
+        Path file = dir.resolve("soupclient.json");
+        String[] state = {"a"};
+        int[] serialized = {0};
+        ConfigWriter writer = new ConfigWriter(file, () -> {
+            serialized[0]++;
+            return state[0];
+        });
+        for (int i = 0; i < ConfigWriter.DELAY_TICKS; i++) {
+            writer.request();
+            if (i < ConfigWriter.DELAY_TICKS - 1) writer.tick();
+        }
+        assertEquals(0, serialized[0]);
+        writer.tick();
+        assertEquals(1, serialized[0]);
+        state[0] = "b";
+        writer.request();
+        writer.close();
+        assertEquals("b", Files.readString(file));
+    }
+
+    @Test
     void positionsSnapAndSurviveResizes() {
         assertEquals(1f, HudLayout.toFraction(HudLayout.toPixels(1f, 400, 50), 400, 50));
         assertEquals(0f, HudLayout.toFraction(7, 400, 50));

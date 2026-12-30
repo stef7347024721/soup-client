@@ -32,14 +32,17 @@ public final class SoupClient implements ClientModInitializer {
     public static final CpsCounter RIGHT = new CpsCounter();
 
     public static Config config;
-    private static Path file;
+    private static final Module[] MODULES = Module.values(); // values() copia el array en cada llamada
+    private static ConfigWriter writer;
     private static KeyMapping zoomKey;
     private static float zoomNow = 1f, zoomBefore = 1f;
 
     @Override
     public void onInitializeClient() {
-        file = FabricLoader.getInstance().getConfigDir().resolve("soupclient.json");
+        Path file = FabricLoader.getInstance().getConfigDir().resolve("soupclient.json");
         config = Config.load(file);
+        writer = new ConfigWriter(file, () -> config.toJson());
+        ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> writer.close());
         for (Module module : Module.values()) module.bind(config);
 
         zoomKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
@@ -70,13 +73,15 @@ public final class SoupClient implements ClientModInitializer {
     }
 
     private static void tick(Minecraft mc) {
+        writer.tick();
+        Module.checkFont(mc);
         zoomBefore = zoomNow;
         boolean zooming = Module.ZOOM.settings.enabled && mc.screen == null && zoomKey.isDown();
         zoomNow += ((zooming ? config.zoom : 1f) - zoomNow) * 0.6f;
         if (!zooming && zoomNow < 1.01f) zoomNow = 1f;
 
         boolean editing = mc.screen instanceof EditorScreen;
-        for (Module module : Module.values()) {
+        for (Module module : MODULES) {
             if (module.settings.enabled && module.hasHud()) module.update(mc, editing);
         }
     }
@@ -88,7 +93,7 @@ public final class SoupClient implements ClientModInitializer {
     public static void renderHud(GuiGraphics g) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.screen instanceof EditorScreen || mc.getDebugOverlay().showDebugScreen()) return;
-        for (Module module : Module.values()) {
+        for (Module module : MODULES) {
             if (module.settings.enabled && module.hasHud()) renderModule(g, module);
         }
     }
@@ -118,6 +123,6 @@ public final class SoupClient implements ClientModInitializer {
     }
 
     public static void save() {
-        config.save(file);
+        writer.request();
     }
 }

@@ -107,10 +107,18 @@ public final class Config {
     }
 
     public void save(Path file) {
+        write(file, toJson());
+    }
+
+    public String toJson() {
+        return GSON.toJson(this);
+    }
+
+    static void write(Path file, String json) {
         try {
             Files.createDirectories(file.getParent());
             Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
-            Files.writeString(tmp, GSON.toJson(this), StandardCharsets.UTF_8);
+            Files.writeString(tmp, json, StandardCharsets.UTF_8);
             Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
             SoupClient.LOGGER.warn("No se pudo guardar la configuración", e);
