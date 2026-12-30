@@ -15,7 +15,7 @@ import net.minecraft.util.FormattedCharSequence;
 public final class MenuScreen extends Screen {
     private static final Identifier ICON = Identifier.fromNamespaceAndPath(SoupClient.MOD_ID, "icon.png");
     private static final int[] COLORS = {0xFFFFFFFF, 0xFFFFA94D, 0xFFFF6B81, 0xFF7CE38B, 0xFF5CC8FF, 0xFFC79BFF};
-    private static final int COLUMNS = 3, CARD_HEIGHT = 48, GAP = 6;
+    private static final int COLUMNS = 3, CARD_HEIGHT = 42, GAP = 6;
 
     private final Screen parent;
     private Module selected;
@@ -77,7 +77,7 @@ public final class MenuScreen extends Screen {
             int x = left + 10 + column * (cardWidth + GAP);
             int y = top + 36 + row * (CARD_HEIGHT + GAP);
             // El botón de ajustes se registra antes para que reciba el clic; se dibuja encima.
-            FlatButton options = new FlatButton(x + cardWidth - 24, y + CARD_HEIGHT - 17, 18, 12, Draw.text("•••"), () -> {
+            FlatButton options = new FlatButton(x + cardWidth - 24, y + CARD_HEIGHT - 15, 18, 12, Draw.text("•••"), () -> {
                 selected = module;
                 rebuildWidgets();
             }).colors(Draw.LINE, Draw.TEXT);

@@ -26,6 +26,8 @@ public class Screenshots implements FabricClientGameTest {
                 Module.SPRINT.toggle();
             });
             context.waitTicks(40);
+            context.runOnClient(mc -> mc.getToastManager().clear());
+            context.waitTicks(5);
             context.takeScreenshot("1-hud");
             context.setScreen(() -> new MenuScreen(null));
             context.waitTicks(10);

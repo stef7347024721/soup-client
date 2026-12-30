@@ -19,15 +19,15 @@ import net.minecraft.world.item.Items;
 /** Un elemento configurable. Si está desactivado no se actualiza ni se dibuja. */
 public enum Module {
     FPS(true, 0f, 0f),
-    CPS(true, 0f, 0.08f),
-    PING(true, 0f, 0.16f),
-    COORDS(true, 0f, 0.27f),
+    CPS(true, 0f, 0.095f),
+    PING(true, 0f, 0.19f),
+    COORDS(true, 0f, 0.29f),
     CLOCK(true, 1f, 0f),
-    KEYSTROKES(true, 0f, 0.62f),
+    KEYSTROKES(true, 0f, 0.64f),
     ARMOR(true, 1f, 0.75f),
-    EFFECTS(true, 1f, 0.22f),
-    SPRINT(false, 0f, 0.92f),
-    SNEAK(false, 0f, 1f),
+    EFFECTS(true, 1f, 0.45f),
+    SPRINT(false, 1f, 1f),
+    SNEAK(false, 1f, 0.91f),
     ZOOM(true, 0f, 0f);
 
     private static final EquipmentSlot[] SLOTS = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
