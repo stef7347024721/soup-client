@@ -31,3 +31,22 @@ tasks.withType(JavaCompile).configureEach {
     options.release = 21
     options.encoding = 'UTF-8'
 }
+
+// Capturas automáticas del juego real (src/gametest).
+fabricApi {
+    configureTests {
+        createSourceSet = true
+        modId = 'soupclient-test'
+        enableGameTests = false
+        eula = true
+    }
+}
+
+dependencies {
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+test {
+    useJUnitPlatform()
+}

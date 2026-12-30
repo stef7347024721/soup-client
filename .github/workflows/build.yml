@@ -1,11 +1,13 @@
 name: build
 on: [push, workflow_dispatch]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
@@ -15,3 +17,23 @@ jobs:
           name: soup-client
           path: build/libs/*.jar
           if-no-files-found: error
+  capturas:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: xvfb-run -a sh gradlew runClientGameTest
+      - name: Guardar las capturas en la rama "capturas"
+        run: |
+          mkdir /tmp/capturas
+          cp build/run/clientGameTest/screenshots/*.png /tmp/capturas/
+          cd /tmp/capturas
+          git init -q -b capturas
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git add . && git commit -qm "capturas"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" capturas

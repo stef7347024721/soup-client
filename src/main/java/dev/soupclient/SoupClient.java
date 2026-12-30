@@ -1,44 +1,112 @@
 package dev.soupclient;
 
+import com.mojang.blaze3d.platform.InputConstants;
+import dev.soupclient.gui.Draw;
+import dev.soupclient.gui.EditorScreen;
+import dev.soupclient.gui.MenuScreen;
+import java.nio.file.Path;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public final class SoupClient implements ClientModInitializer {
     public static final String MOD_ID = "soupclient";
+    public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
+    public static final CpsCounter LEFT = new CpsCounter();
+    public static final CpsCounter RIGHT = new CpsCounter();
 
-    private static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
-    private static final Component LABEL = Component.literal("soup client");
+    public static Config config;
+    private static Path file;
+    private static KeyMapping zoomKey;
+    private static float zoomNow = 1f, zoomBefore = 1f;
 
     @Override
     public void onInitializeClient() {
-        // Marca temporal para ver que el mod carga; la Fase 2 la sustituye por los módulos.
-        // Se engancha a CHAT (y no con addLast) para que F1 la oculte como al resto del HUD.
-        HudElementRegistry.attachElementBefore(
-                VanillaHudElements.CHAT,
-                Identifier.fromNamespaceAndPath(MOD_ID, "watermark"),
-                (graphics, delta) -> graphics.drawString(
-                        Minecraft.getInstance().font, LABEL, 4, 4, 0xFFFFA94D, true));
+        file = FabricLoader.getInstance().getConfigDir().resolve("soupclient.json");
+        config = Config.load(file);
+        for (Module module : Module.values()) module.bind(config);
 
-        // Botón abajo a la izquierda para no chocar con los de vanilla ni con Mod Menu.
+        zoomKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+                "key.soupclient.zoom", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_C,
+                KeyMapping.Category.register(Identifier.fromNamespaceAndPath(MOD_ID, "main"))));
+
+        // Las opciones del juego solo existen cuando el cliente ya ha arrancado.
+        ClientLifecycleEvents.CLIENT_STARTED.register(mc -> {
+            for (Module module : Module.values()) {
+                if (module.settings.enabled) module.applyVanillaToggle();
+            }
+        });
+
+        ClientTickEvents.END_CLIENT_TICK.register(SoupClient::tick);
+
+        HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,
+                Identifier.fromNamespaceAndPath(MOD_ID, "hud"), (g, delta) -> renderHud(g));
+
         ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
             // Con F3+Esc el menú de pausa no tiene botones: no añadimos el nuestro.
             if (screen instanceof PauseScreen && !Screens.getButtons(screen).isEmpty()) {
-                Screens.getButtons(screen).add(Button.builder(LABEL, button -> client.setScreen(new SoupMenuScreen(screen)))
+                Screens.getButtons(screen).add(Button.builder(Component.literal("soup client"),
+                                button -> client.setScreen(new MenuScreen(screen)))
                         .bounds(4, height - 24, 90, 20)
                         .build());
             }
         });
+    }
 
-        LOGGER.info("soup client cargado");
+    private static void tick(Minecraft mc) {
+        zoomBefore = zoomNow;
+        boolean zooming = Module.ZOOM.settings.enabled && mc.screen == null && zoomKey.isDown();
+        zoomNow += ((zooming ? config.zoom : 1f) - zoomNow) * 0.6f;
+        if (!zooming && zoomNow < 1.01f) zoomNow = 1f;
+
+        boolean editing = mc.screen instanceof EditorScreen;
+        for (Module module : Module.values()) {
+            if (module.settings.enabled && module.hasHud()) module.update(mc, editing);
+        }
+    }
+
+    public static float zoom(float partialTick) {
+        return zoomBefore + (zoomNow - zoomBefore) * partialTick;
+    }
+
+    private static void renderHud(GuiGraphics g) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.screen instanceof EditorScreen || mc.getDebugOverlay().showDebugScreen()) return;
+        for (Module module : Module.values()) {
+            if (module.settings.enabled && module.hasHud()) renderModule(g, module);
+        }
+    }
+
+    public static void renderModule(GuiGraphics g, Module module) {
+        Config.Settings s = module.settings;
+        int x = HudLayout.toPixels(s.x, g.guiWidth(), Math.round(module.width() * s.scale));
+        int y = HudLayout.toPixels(s.y, g.guiHeight(), Math.round(module.height() * s.scale));
+        Draw.push(g, x, y, s.scale);
+        module.draw(g);
+        g.pose().popMatrix();
+    }
+
+    public static long now() {
+        return System.nanoTime() / 1_000_000;
+    }
+
+    public static void save() {
+        config.save(file);
     }
 }
