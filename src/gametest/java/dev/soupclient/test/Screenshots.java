@@ -11,9 +11,14 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContex
 public class Screenshots implements FabricClientGameTest {
     @Override
     public void runTest(ClientGameTestContext context) {
-        context.getInput().resizeWindow(1280, 720);
+        // La máquina de CI dibuja sin gráfica: ventana pequeña y poca distancia al cargar.
+        context.runOnClient(mc -> {
+            mc.options.renderDistance().set(2);
+            mc.options.simulationDistance().set(5);
+        });
         try (TestSingleplayerContext world = context.worldBuilder().create()) {
             world.getClientWorld().waitForChunksRender();
+            context.getInput().resizeWindow(1280, 720);
             world.getServer().runCommand("effect give @a speed 600 1");
             world.getServer().runCommand("item replace entity @a armor.head with diamond_helmet");
             world.getServer().runCommand("item replace entity @a armor.chest with iron_chestplate");

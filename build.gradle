@@ -50,3 +50,9 @@ dependencies {
 test {
     useJUnitPlatform()
 }
+
+loom {
+    runs.configureEach {
+        vmArgs '-Xmx4G'
+    }
+}
