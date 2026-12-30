@@ -1,4 +1,5 @@
 { "providers": [
+  { "type": "space", "advances": { "\u2009": 1.0 } },
   { "type": "ttf", "file": "soupclient:poppins.ttf", "size": 9.0, "oversample": 4.0, "shift": [0.0, 0.5] },
   { "type": "reference", "id": "minecraft:default" }
 ] }

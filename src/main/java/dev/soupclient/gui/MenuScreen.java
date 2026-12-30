@@ -174,7 +174,7 @@ public final class MenuScreen extends Screen {
     }
 
     private int gridRows() {
-        return Math.max(1, (panelHeight - TOP - 48 + 6) / (ModuleCard.HEIGHT + 6));
+        return Math.max(1, (panelHeight - TOP - 44 + 6) / (ModuleCard.HEIGHT + 6));
     }
 
     private void initMods() {
