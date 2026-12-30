@@ -54,6 +54,7 @@ public final class MenuScreen extends Screen {
     private int left, top, panelWidth, panelHeight;
     private int modalX, modalY;
     private EditBox search;
+    private final List<AbstractWidget> behind = new ArrayList<>();
 
     public MenuScreen(Screen parent) {
         super(Component.literal("soup client"));
@@ -87,13 +88,20 @@ public final class MenuScreen extends Screen {
 
     /** Con un modal abierto, lo de detrás se dibuja pero no recibe clics. */
     private <T extends AbstractWidget> T base(T widget) {
-        if (modal()) addRenderableOnly(widget);
+        if (modal()) behind.add(widget);
         else addRenderableWidget(widget);
         return widget;
     }
 
+    /** Botón dibujado encima de una tarjeta o fila; su clic ya está registrado. */
+    private void overlay(AbstractWidget widget) {
+        if (modal()) behind.add(widget);
+        else addRenderableOnly(widget);
+    }
+
     @Override
     protected void init() {
+        behind.clear();
         panelWidth = Math.min(520, width - 10);
         panelHeight = Math.min(300, height - 10);
         left = (width - panelWidth) / 2;
@@ -140,7 +148,7 @@ public final class MenuScreen extends Screen {
                 SoupClient.selectProfile(name);
                 rebuildWidgets();
             }));
-            addRenderableOnly(edit);
+            overlay(edit);
             y += 20;
         }
         base(new FlatButton(left + 6, top + panelHeight - 42, SIDE - 10, 16, tr("soupclient.save_profile"), () -> {
@@ -225,8 +233,8 @@ public final class MenuScreen extends Screen {
                 addWidget(nodes);
             }
             base(new ModuleCard(cx, cy, cardWidth, module));
-            addRenderableOnly(options);
-            addRenderableOnly(nodes);
+            overlay(options);
+            overlay(nodes);
         }
     }
 
@@ -380,10 +388,7 @@ public final class MenuScreen extends Screen {
     }
 
     private void renderBase(GuiGraphics g, int mouseX, int mouseY, float delta) {
-        var widgets = children();
-        for (var renderable : renderables) {
-            if (!widgets.contains(renderable)) renderable.render(g, -1, -1, delta);
-        }
+        for (AbstractWidget widget : behind) widget.render(g, -1, -1, delta);
         renderLabels(g);
         g.nextStratum();
         g.fill(0, 0, width, height, 0x99000000);
@@ -392,9 +397,7 @@ public final class MenuScreen extends Screen {
         Component title = selected != null ? selected.title() : tr("soupclient.edit_profile");
         Draw.centered(g, title, width / 2, modalY + 9, Draw.TEXT);
         if (renaming != null) Draw.bordered(g, modalX + 10, modalY + 26, 180, 18, 5, Draw.CARD);
-        for (var renderable : renderables) {
-            if (widgets.contains(renderable)) renderable.render(g, mouseX, mouseY, delta);
-        }
+        super.render(g, mouseX, mouseY, delta); // solo los widgets del modal
         if (selected == null) return;
         int x = modalX + 12, y = modalY + 32;
         if (selected == Module.ZOOM) {
