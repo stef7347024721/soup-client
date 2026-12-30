@@ -1,36 +1,37 @@
 package dev.soupclient.gui;
 
 import dev.soupclient.Module;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 
-/** Tarjeta de un módulo: al pulsarla se activa o desactiva. */
+/** Tarjeta: icono, título y barra de estado. Al pulsarla se activa o desactiva. */
 final class ModuleCard extends FlatButton {
+    static final int HEIGHT = 76, BAR = 14;
     private final Module module;
-    private final Component title, description;
+    private final Component title;
+    private final Component on = Draw.text(Component.translatable("soupclient.enabled"));
+    private final Component off = Draw.text(Component.translatable("soupclient.disabled"));
 
-    ModuleCard(int x, int y, int w, int h, Module module) {
-        super(x, y, w, h, module.title(), module::toggle);
+    ModuleCard(int x, int y, int w, Module module) {
+        super(x, y, w, HEIGHT, module.title(), module::toggle);
         this.module = module;
         this.title = module.title();
-        this.description = module.description();
     }
 
     @Override
     protected void renderContents(GuiGraphics g, int mouseX, int mouseY, float delta) {
-        boolean on = module.settings.enabled;
-        if (isFocused()) Draw.round(g, getX() - 1, getY() - 1, getWidth() + 2, getHeight() + 2, 9, Draw.ACCENT);
-        boolean hover = mouseX >= getX() && mouseX < getX() + getWidth() && mouseY >= getY() && mouseY < getY() + getHeight();
-        Draw.round(g, getX(), getY(), getWidth(), getHeight(), 8, hover ? Draw.HOVER : Draw.CARD);
-        var font = Minecraft.getInstance().font;
-        g.drawString(font, title, getX() + 8, getY() + 6, on ? Draw.TEXT : Draw.MUTED, false);
-        Draw.push(g, getX() + 8, getY() + 17, 0.75f);
-        g.drawString(font, description, 0, 0, Draw.MUTED, false);
-        g.pose().popMatrix();
-        // interruptor
-        int sx = getX() + 8, sy = getY() + getHeight() - 14;
-        Draw.round(g, sx, sy, 20, 10, 5, on ? Draw.ACCENT : Draw.LINE);
-        Draw.round(g, on ? sx + 11 : sx + 1, sy + 1, 8, 8, 4, on ? 0xFF101115 : Draw.MUTED);
+        boolean enabled = module.settings.enabled;
+        int x = getX(), y = getY(), w = getWidth(), h = getHeight();
+        if (isFocused()) Draw.round(g, x - 2, y - 2, w + 4, h + 4, 9, Draw.ACCENT);
+        boolean hover = mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h;
+        Draw.bordered(g, x, y, w, h, 7, hover ? Draw.HOVER : Draw.CARD);
+        Draw.icon(g, module.id, x + w / 2 - 11, y + 7, 22);
+        Draw.centered(g, title, x + w / 2, y + 33, Draw.TEXT);
+        g.fill(x + 6, y + 45, x + w - 6, y + 46, Draw.LINE);
+        // Barra inferior a todo el ancho, redondeada solo por abajo.
+        g.enableScissor(x, y + h - BAR, x + w, y + h);
+        Draw.round(g, x, y + h - BAR - 10, w, BAR + 10, 7, enabled ? Draw.ON : Draw.OFF);
+        g.disableScissor();
+        Draw.centered(g, enabled ? on : off, x + w / 2, y + h - BAR + 3, Draw.TEXT);
     }
 }

@@ -3,136 +3,338 @@ package dev.soupclient.gui;
 import dev.soupclient.Config;
 import dev.soupclient.Module;
 import dev.soupclient.SoupClient;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.util.FormattedCharSequence;
 
 public final class MenuScreen extends Screen {
-    private static final Identifier ICON = Identifier.fromNamespaceAndPath(SoupClient.MOD_ID, "icon.png");
-    private static final int[] COLORS = {0xFFFFFFFF, 0xFFFFA94D, 0xFFFF6B81, 0xFF7CE38B, 0xFF5CC8FF, 0xFFC79BFF};
-    private static final int COLUMNS = 3, CARD_HEIGHT = 42, GAP = 6;
+    public enum Tab { MODS, SETTINGS, WAYPOINTS }
+
+    private enum Filter {
+        ALL(Draw.ACCENT), NEW(Draw.ON), HUD(0xFF8B90A0), SERVER(0xFF8B90A0), MECHANIC(0xFF8B90A0);
+
+        final int color;
+
+        Filter(int color) {
+            this.color = color;
+        }
+
+        boolean matches(Module m) {
+            return switch (this) {
+                case ALL -> true;
+                case NEW -> m == Module.KEYSTROKES || m == Module.ZOOM;
+                case HUD -> m.hasHud() && m != Module.PING && m != Module.SPRINT && m != Module.SNEAK;
+                case SERVER -> m == Module.PING;
+                case MECHANIC -> m == Module.SPRINT || m == Module.SNEAK || m == Module.ZOOM;
+            };
+        }
+    }
+
+    private static final Module[] ORDER = {Module.FPS, Module.CPS, Module.SPRINT, Module.SNEAK, Module.ZOOM, Module.ARMOR,
+            Module.KEYSTROKES, Module.COORDS, Module.EFFECTS, Module.PING, Module.CLOCK};
+    private static final int[] COLORS = {0xFFFFFFFF, 0xFF3B82F6, 0xFFFF6B81, 0xFF7CE38B, 0xFFFFA94D, 0xFFC79BFF};
+    private static final int TOP = 26, SIDE = 112, WAYPOINT_ROW = 20;
 
     private final Screen parent;
-    private Module selected;
-    private EditBox search;
+    private Tab tab = Tab.MODS;
+    private Filter filter = Filter.ALL;
+    private Module selected; // modal de opciones
+    private String renaming; // modal de perfil
+    private EditBox nameBox;
     private String query = "";
-    private int left, top, panelWidth, panelHeight, scrollRow;
+    private boolean compact, alphabetical;
+    private int scroll;
+    private int left, top, panelWidth, panelHeight;
+    private int modalX, modalY;
+    private EditBox search;
 
     public MenuScreen(Screen parent) {
         super(Component.literal("soup client"));
         this.parent = parent;
     }
 
-    /** Abre directamente los ajustes de un módulo. */
+    /** Abre directamente el modal de un módulo. */
     public MenuScreen(Screen parent, Module selected) {
         this(parent);
         this.selected = selected;
+    }
+
+    public MenuScreen(Screen parent, Tab tab) {
+        this(parent);
+        this.tab = tab;
     }
 
     private static Component tr(String key) {
         return Draw.text(Component.translatable(key));
     }
 
+    /** Mayúsculas con espacio fino entre letras. */
+    private static Component spaced(String key) {
+        String upper = Component.translatable(key).getString().toUpperCase(Locale.ROOT);
+        return Draw.text(String.join("\u2009", upper.split("")));
+    }
+
+    private boolean modal() {
+        return selected != null || renaming != null;
+    }
+
+    /** Con un modal abierto, lo de detrás se dibuja pero no recibe clics. */
+    private <T extends AbstractWidget> T base(T widget) {
+        if (modal()) addRenderableOnly(widget);
+        else addRenderableWidget(widget);
+        return widget;
+    }
+
     @Override
     protected void init() {
-        panelWidth = Math.min(390, width - 16);
-        panelHeight = Math.min(228, height - 12);
+        panelWidth = Math.min(520, width - 10);
+        panelHeight = Math.min(300, height - 10);
         left = (width - panelWidth) / 2;
         top = (height - panelHeight) / 2;
 
-        if (selected != null) {
-            initSettings();
-            return;
+        initTopBar();
+        initProfiles();
+        switch (tab) {
+            case MODS -> initMods();
+            case SETTINGS -> initSettings();
+            case WAYPOINTS -> initWaypoints();
         }
-        addRenderableWidget(new FlatButton(left + panelWidth - 80, top + 9, 70, 18, tr("soupclient.edit_hud"),
-                () -> minecraft.setScreen(new EditorScreen(this))).colors(Draw.ACCENT, 0xFF101115));
+        if (selected != null) initModuleModal();
+        if (renaming != null) initProfileModal();
+    }
 
-        search = new EditBox(font, left + panelWidth - 188, top + 14, 96, 10, tr("soupclient.search"));
+    private void initTopBar() {
+        int x = left + panelWidth / 2 - 99;
+        for (Tab t : Tab.values()) {
+            base(new FlatButton(x, top + 5, 64, 16, spaced("soupclient.tab." + t.name().toLowerCase(Locale.ROOT)), () -> {
+                tab = t;
+                scroll = 0;
+                rebuildWidgets();
+            }).colors(t == tab ? Draw.LINE : 0, t == tab ? Draw.TEXT : Draw.MUTED));
+            x += 67;
+        }
+        base(new FlatButton(left + panelWidth - 22, top + 5, 16, 16, tr("gui.back"), this::closeAll).icon("close").colors(0, Draw.TEXT));
+    }
+
+    private void initProfiles() {
+        int y = top + TOP + 18;
+        int room = Math.max(1, (panelHeight - TOP - 18 - 44) / 20);
+        List<String> names = new ArrayList<>(SoupClient.config.profiles.keySet());
+        // Si hay más perfiles que huecos, la lista se desplaza para incluir el activo.
+        int first = Math.max(0, names.indexOf(SoupClient.config.profile) - room + 1);
+        for (String name : names.subList(first, Math.min(names.size(), first + room))) {
+            boolean active = name.equals(SoupClient.config.profile);
+            FlatButton edit = new FlatButton(left + SIDE - 20, y + 2, 14, 14, tr("soupclient.edit_profile"), () -> {
+                renaming = name;
+                rebuildWidgets();
+            }).icon("edit").colors(0, Draw.TEXT);
+            if (!modal()) addWidget(edit); // antes que la fila, para que reciba el clic
+            base(new ProfileRow(left + 6, y, SIDE - 10, name, active, () -> {
+                SoupClient.selectProfile(name);
+                rebuildWidgets();
+            }));
+            addRenderableOnly(edit);
+            y += 20;
+        }
+        base(new FlatButton(left + 6, top + panelHeight - 42, SIDE - 10, 16, tr("soupclient.save_profile"), () -> {
+            SoupClient.config.addProfile();
+            SoupClient.selectProfile(SoupClient.config.profile);
+            rebuildWidgets();
+        }));
+        base(new FlatButton(left + 6, top + panelHeight - 22, SIDE - 10, 16, tr("soupclient.edit_hud"),
+                () -> minecraft.setScreen(new EditorScreen(this))).colors(Draw.ACCENT, Draw.TEXT));
+    }
+
+    private List<Module> visibleModules() {
+        List<Module> list = new ArrayList<>();
+        for (Module m : ORDER) {
+            if (filter.matches(m) && m.title().getString().toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT))) list.add(m);
+        }
+        if (alphabetical) list.sort(Comparator.comparing(m -> m.title().getString()));
+        return list;
+    }
+
+    private int columns() {
+        return compact ? 4 : 3;
+    }
+
+    private int gridRows() {
+        return Math.max(1, (panelHeight - TOP - 48 + 6) / (ModuleCard.HEIGHT + 6));
+    }
+
+    private void initMods() {
+        int x = left + SIDE + 6, y = top + TOP + 4;
+        for (Filter f : Filter.values()) {
+            Component label = tr("soupclient.filter." + f.name().toLowerCase(Locale.ROOT));
+            int w = font.width(label) + 18;
+            base(new FlatButton(x, y, w, 14, label, () -> {
+                filter = f;
+                scroll = 0;
+                rebuildWidgets();
+            }).dot(f.color).colors(f == filter ? (f.color & 0xFFFFFF) | 0x55000000 : Draw.CARD, Draw.TEXT));
+            x += w + 3;
+        }
+        int right = left + panelWidth - 6;
+        base(new FlatButton(right - 33, y + 18, 15, 14, tr("soupclient.grid"), () -> {
+            compact = !compact;
+            scroll = 0;
+            rebuildWidgets();
+        }).icon("grid").colors(compact ? Draw.ACCENT : Draw.CARD, Draw.TEXT));
+        base(new FlatButton(right - 15, y + 18, 15, 14, tr("soupclient.sort"), () -> {
+            alphabetical = !alphabetical;
+            rebuildWidgets();
+        }).icon("sort").colors(alphabetical ? Draw.ACCENT : Draw.CARD, Draw.TEXT));
+
+        search = new EditBox(font, left + SIDE + 12, y + 21, panelWidth - SIDE - 58, 10, tr("soupclient.search"));
         search.setBordered(false);
         search.addFormatter((value, offset) -> FormattedCharSequence.forward(value, Draw.FONT));
         search.setValue(query);
         search.setResponder(value -> {
             if (value.equals(query)) return;
             query = value;
-            scrollRow = 0;
+            scroll = 0;
             rebuildWidgets();
             setFocused(search);
         });
-        addRenderableWidget(search);
+        base(search);
 
-        int cardWidth = (panelWidth - 20 - GAP * (COLUMNS - 1)) / COLUMNS;
-        int visibleRows = visibleRows();
-        int index = 0;
-        for (Module module : Module.values()) {
-            if (!module.title().getString().toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT))) continue;
-            int row = index / COLUMNS - scrollRow;
-            int column = index % COLUMNS;
-            index++;
-            if (row < 0 || row >= visibleRows) continue;
-            int x = left + 10 + column * (cardWidth + GAP);
-            int y = top + 36 + row * (CARD_HEIGHT + GAP);
-            // El botón de ajustes se registra antes para que reciba el clic; se dibuja encima.
-            FlatButton options = new FlatButton(x + cardWidth - 24, y + CARD_HEIGHT - 15, 18, 12, Draw.text("•••"), () -> {
+        int columns = columns();
+        int cardWidth = (panelWidth - SIDE - 12 - 6 * (columns - 1)) / columns;
+        List<Module> modules = visibleModules();
+        for (int i = scroll * columns; i < Math.min(modules.size(), (scroll + gridRows()) * columns); i++) {
+            Module module = modules.get(i);
+            int cx = left + SIDE + 6 + (i % columns) * (cardWidth + 6);
+            int cy = top + TOP + 42 + (i / columns - scroll) * (ModuleCard.HEIGHT + 6);
+            // Fila dividida: opciones a la izquierda, acceso al editor a la derecha.
+            FlatButton options = new FlatButton(cx + 4, cy + 47, cardWidth - 26, 13, tr("soupclient.options"), () -> {
                 selected = module;
                 rebuildWidgets();
             }).colors(Draw.LINE, Draw.TEXT);
-            addWidget(options);
-            addRenderableWidget(new ModuleCard(x, y, cardWidth, CARD_HEIGHT, module));
+            FlatButton nodes = new FlatButton(cx + cardWidth - 20, cy + 47, 16, 13, tr("soupclient.edit_hud"),
+                    () -> minecraft.setScreen(new EditorScreen(this))).icon("nodes").colors(Draw.LINE, Draw.TEXT);
+            nodes.active = module.hasHud();
+            if (!modal()) {
+                addWidget(options);
+                addWidget(nodes);
+            }
+            base(new ModuleCard(cx, cy, cardWidth, module));
             addRenderableOnly(options);
+            addRenderableOnly(nodes);
         }
-    }
-
-    private int visibleRows() {
-        return Math.max(1, (panelHeight - 40 + GAP) / (CARD_HEIGHT + GAP));
     }
 
     private void initSettings() {
-        Config.Settings s = selected.settings;
-        int x = left + 130, y = top + 50;
-        addRenderableWidget(new FlatButton(left + 10, top + 9, 52, 18, tr("soupclient.back"), () -> {
-            selected = null;
-            rebuildWidgets();
-        }));
-        if (selected == Module.ZOOM) {
-            stepper(x, y, () -> SoupClient.config.zoom -= 0.5f, () -> SoupClient.config.zoom += 0.5f, 1.5f, 10f);
-            return;
-        }
-        for (int i = 0; i < COLORS.length; i++) {
-            int color = COLORS[i];
-            addRenderableWidget(new FlatButton(x + i * 22, y, 18, 18, Draw.text(s.color == color ? "•" : " "), () -> {
-                s.color = color;
-                changed();
-            }).colors(color, 0xFF101115));
-        }
-        stepper(x, y + 30, () -> s.scale -= 0.1f, () -> s.scale += 0.1f, 0.5f, 2f);
-        addRenderableWidget(new FlatButton(x, y + 60, 60, 18, tr(s.background ? "options.on" : "options.off"), () -> {
-            s.background = !s.background;
-            changed();
-        }).colors(s.background ? Draw.ACCENT : Draw.CARD, s.background ? 0xFF101115 : Draw.TEXT));
-        addRenderableWidget(new FlatButton(x, y + 90, 128, 18, tr("soupclient.reset"), () -> {
-            selected.resetPosition();
-            changed();
+        int x = left + SIDE + 130, y = top + TOP + 12;
+        stepper(x, y, -0.5f, 0.5f);
+        base(new FlatButton(x, y + 28, 80, 16, tr("soupclient.reset"), () -> {
+            for (Module m : Module.values()) m.resetPosition();
+            SoupClient.save();
         }));
     }
 
-    private void stepper(int x, int y, Runnable less, Runnable more, float min, float max) {
-        addRenderableWidget(new FlatButton(x, y, 18, 18, Draw.text("-"), () -> step(less, min, max)));
-        addRenderableWidget(new FlatButton(x + 62, y, 18, 18, Draw.text("+"), () -> step(more, min, max)));
+    private void stepper(int x, int y, float less, float more) {
+        base(new FlatButton(x, y, 16, 16, Draw.text("-"), () -> zoomBy(less)));
+        base(new FlatButton(x + 64, y, 16, 16, Draw.text("+"), () -> zoomBy(more)));
     }
 
-    private void step(Runnable change, float min, float max) {
-        change.run();
-        if (selected == Module.ZOOM) {
-            SoupClient.config.zoom = Math.clamp(SoupClient.config.zoom, min, max);
-        } else {
-            selected.settings.scale = Math.clamp(Math.round(selected.settings.scale * 10) / 10f, min, max);
-        }
+    private void zoomBy(float amount) {
+        SoupClient.config.zoom = Math.clamp(SoupClient.config.zoom + amount, 1.5f, 10f);
         changed();
+    }
+
+    private int waypointRows() {
+        return Math.max(1, (panelHeight - TOP - 34) / WAYPOINT_ROW);
+    }
+
+    private void initWaypoints() {
+        List<Config.Waypoint> list = SoupClient.config.waypoints;
+        FlatButton add = new FlatButton(left + SIDE + 6, top + TOP + 4, 150, 16, tr("soupclient.add_waypoint"), () -> {
+            var player = minecraft.player;
+            list.add(new Config.Waypoint("Waypoint " + (list.size() + 1), player.getBlockX(), player.getBlockY(),
+                    player.getBlockZ(), minecraft.level.dimension().identifier().getPath()));
+            scroll = Math.max(0, list.size() - waypointRows());
+            changed();
+        }).colors(Draw.ACCENT, Draw.TEXT);
+        add.active = minecraft.player != null;
+        base(add);
+        scroll = Math.clamp(scroll, 0, Math.max(0, list.size() - waypointRows()));
+        for (int i = scroll; i < Math.min(list.size(), scroll + waypointRows()); i++) {
+            int index = i;
+            base(new FlatButton(left + panelWidth - 24, top + TOP + 27 + (i - scroll) * WAYPOINT_ROW, 14, 14,
+                    tr("soupclient.delete"), () -> {
+                list.remove(index);
+                changed();
+            }).icon("close").colors(Draw.OFF, Draw.TEXT));
+        }
+    }
+
+    private void initModuleModal() {
+        Config.Settings s = selected.settings;
+        modalX = width / 2 - 100;
+        modalY = height / 2 - 66;
+        int x = modalX + 80, y = modalY + 28;
+        if (selected == Module.ZOOM) {
+            addRenderableWidget(new FlatButton(x, y, 16, 16, Draw.text("-"), () -> zoomBy(-0.5f)));
+            addRenderableWidget(new FlatButton(x + 64, y, 16, 16, Draw.text("+"), () -> zoomBy(0.5f)));
+        } else {
+            for (int i = 0; i < COLORS.length; i++) {
+                int color = COLORS[i];
+                addRenderableWidget(new FlatButton(x + i * 18, y, 14, 14, Draw.text(s.color == color ? "•" : " "), () -> {
+                    s.color = color;
+                    changed();
+                }).colors(color, 0xFF101115));
+            }
+            addRenderableWidget(new FlatButton(x, y + 22, 16, 16, Draw.text("-"), () -> scaleBy(-0.1f)));
+            addRenderableWidget(new FlatButton(x + 64, y + 22, 16, 16, Draw.text("+"), () -> scaleBy(0.1f)));
+            addRenderableWidget(new FlatButton(x, y + 44, 44, 16, tr(s.background ? "options.on" : "options.off"), () -> {
+                s.background = !s.background;
+                changed();
+            }).colors(s.background ? Draw.ON : Draw.CARD, Draw.TEXT));
+            addRenderableWidget(new FlatButton(x, y + 66, 80, 16, tr("soupclient.reset"), () -> {
+                selected.resetPosition();
+                changed();
+            }));
+        }
+        addRenderableWidget(new FlatButton(width / 2 - 40, modalY + 116, 80, 16, tr("gui.done"), this::onClose)
+                .colors(Draw.ACCENT, Draw.TEXT));
+    }
+
+    private void scaleBy(float amount) {
+        Config.Settings s = selected.settings;
+        s.scale = Math.clamp(Math.round((s.scale + amount) * 10) / 10f, 0.5f, 2f);
+        changed();
+    }
+
+    private void initProfileModal() {
+        modalX = width / 2 - 100;
+        modalY = height / 2 - 40;
+        nameBox = new EditBox(font, modalX + 16, modalY + 31, 168, 10, tr("soupclient.profile_name"));
+        nameBox.setBordered(false);
+        nameBox.setMaxLength(24);
+        nameBox.addFormatter((value, offset) -> FormattedCharSequence.forward(value, Draw.FONT));
+        nameBox.setValue(renaming);
+        addRenderableWidget(nameBox);
+        setInitialFocus(nameBox);
+        addRenderableWidget(new FlatButton(modalX + 10, modalY + 52, 86, 16, tr("gui.done"), () -> {
+            if (SoupClient.config.rename(renaming, nameBox.getValue())) {
+                SoupClient.save();
+                onClose();
+            }
+        }).colors(Draw.ACCENT, Draw.TEXT));
+        FlatButton delete = new FlatButton(modalX + 104, modalY + 52, 86, 16, tr("soupclient.delete"), () -> {
+            SoupClient.config.remove(renaming);
+            SoupClient.selectProfile(SoupClient.config.profile);
+            onClose();
+        }).colors(Draw.OFF, Draw.TEXT);
+        delete.active = SoupClient.config.profiles.size() > 1;
+        addRenderableWidget(delete);
     }
 
     private void changed() {
@@ -142,13 +344,15 @@ public final class MenuScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
-        if (selected != null) return false;
-        long matches = java.util.Arrays.stream(Module.values())
-                .filter(m -> m.title().getString().toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT))).count();
-        int maxRow = Math.max(0, (int) Math.ceil(matches / (double) COLUMNS) - visibleRows());
-        int next = Math.clamp(scrollRow - (int) Math.signum(vertical), 0, maxRow);
-        if (next != scrollRow) {
-            scrollRow = next;
+        if (modal()) return false;
+        int max = switch (tab) {
+            case MODS -> Math.max(0, (visibleModules().size() + columns() - 1) / columns() - gridRows());
+            case WAYPOINTS -> Math.max(0, SoupClient.config.waypoints.size() - waypointRows());
+            case SETTINGS -> 0;
+        };
+        int next = Math.clamp(scroll - (int) Math.signum(vertical), 0, max);
+        if (next != scroll) {
+            scroll = next;
             rebuildWidgets();
         }
         return true;
@@ -156,46 +360,107 @@ public final class MenuScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float delta) {
-        super.renderBackground(g, mouseX, mouseY, delta);
-        g.fill(0, 0, width, height, 0x66000000);
-        Draw.round(g, left, top, panelWidth, panelHeight, 12, Draw.PANEL);
+        super.renderBackground(g, mouseX, mouseY, delta); // desenfoque del juego
+        g.fill(0, 0, width, height, 0x55000000);
+        Draw.bordered(g, left, top, panelWidth, panelHeight, 10, Draw.PANEL);
+        g.fill(left, top + TOP, left + panelWidth, top + TOP + 1, Draw.LINE);
+        g.fill(left + SIDE, top + TOP + 1, left + SIDE + 1, top + panelHeight, Draw.LINE);
     }
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
-        if (selected == null) {
-            Draw.round(g, left + panelWidth - 196, top + 9, 110, 18, 6, Draw.CARD);
+        if (tab == Tab.MODS) Draw.bordered(g, left + SIDE + 6, top + TOP + 22, panelWidth - SIDE - 46, 14, 5, Draw.CARD);
+        // Los widgets del modal se añaden al final: se separa la capa justo antes de dibujarlos.
+        if (modal()) {
+            renderBase(g, mouseX, mouseY, delta);
+        } else {
+            super.render(g, mouseX, mouseY, delta);
+            renderLabels(g);
         }
-        super.render(g, mouseX, mouseY, delta);
-        if (selected == null) {
-            g.blit(RenderPipelines.GUI_TEXTURED, ICON, left + 10, top + 9, 0, 0, 18, 18, 18, 18);
-            g.drawString(font, Draw.text("soup client"), left + 34, top + 14, Draw.TEXT, false);
-            if (query.isEmpty() && !search.isFocused()) {
-                g.drawString(font, tr("soupclient.search"), search.getX(), search.getY(), Draw.MUTED, false);
-            }
-            return;
+    }
+
+    private void renderBase(GuiGraphics g, int mouseX, int mouseY, float delta) {
+        var widgets = children();
+        for (var renderable : renderables) {
+            if (!widgets.contains(renderable)) renderable.render(g, -1, -1, delta);
         }
-        g.drawString(font, selected.title(), left + 72, top + 14, Draw.TEXT, false);
-        int x = left + 16, y = top + 55;
+        renderLabels(g);
+        g.nextStratum();
+        g.fill(0, 0, width, height, 0x99000000);
+        int h = selected != null ? 140 : 78;
+        Draw.bordered(g, modalX, modalY, 200, h, 9, 0xF5171A21);
+        Component title = selected != null ? selected.title() : tr("soupclient.edit_profile");
+        Draw.centered(g, title, width / 2, modalY + 9, Draw.TEXT);
+        if (renaming != null) Draw.bordered(g, modalX + 10, modalY + 26, 180, 18, 5, Draw.CARD);
+        for (var renderable : renderables) {
+            if (widgets.contains(renderable)) renderable.render(g, mouseX, mouseY, delta);
+        }
+        if (selected == null) return;
+        int x = modalX + 12, y = modalY + 32;
         if (selected == Module.ZOOM) {
             label(g, "soupclient.zoom_level", x, y);
-            g.drawString(font, Draw.text(SoupClient.config.zoom + "x"), left + 154, y, Draw.TEXT, false);
-            label(g, "soupclient.zoom_key", x, y + 30);
+            Draw.centered(g, Draw.text(SoupClient.config.zoom + "x"), modalX + 120, y, Draw.TEXT);
+            label(g, "soupclient.zoom_key", x, y + 24);
             return;
         }
-        label(g, "soupclient.color", x, y);
-        label(g, "soupclient.scale", x, y + 30);
-        label(g, "soupclient.background", x, y + 60);
-        label(g, "soupclient.position", x, y + 90);
-        g.drawString(font, Draw.text(Math.round(selected.settings.scale * 100) + "%"), left + 154, y + 30, Draw.TEXT, false);
+        label(g, "soupclient.color", x, y - 1);
+        label(g, "soupclient.scale", x, y + 22);
+        label(g, "soupclient.background", x, y + 44);
+        label(g, "soupclient.position", x, y + 66);
+        Draw.centered(g, Draw.text(Math.round(selected.settings.scale * 100) + "%"), modalX + 120, y + 22, Draw.TEXT);
+    }
+
+    private void renderLabels(GuiGraphics g) {
+        g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED,
+                net.minecraft.resources.Identifier.fromNamespaceAndPath(SoupClient.MOD_ID, "icon.png"),
+                left + 7, top + 5, 0, 0, 16, 16, 16, 16);
+        g.drawString(font, Draw.text("soup client"), left + 27, top + 9, Draw.TEXT, false);
+        g.drawString(font, spaced("soupclient.profiles"), left + 9, top + TOP + 6, Draw.MUTED, false);
+        if (tab == Tab.MODS && query.isEmpty() && search != null && !search.isFocused()) {
+            g.drawString(font, tr("soupclient.search"), search.getX(), search.getY(), Draw.MUTED, false);
+        }
+        int x = left + SIDE + 14, y = top + TOP + 16;
+        if (tab == Tab.SETTINGS) {
+            label(g, "soupclient.zoom_level", x, y);
+            Draw.centered(g, Draw.text(SoupClient.config.zoom + "x"), left + SIDE + 170, y, Draw.TEXT);
+            label(g, "soupclient.position", x, y + 28);
+            label(g, "soupclient.zoom_key", x, y + 56);
+        }
+        if (tab != Tab.WAYPOINTS) return;
+        List<Config.Waypoint> list = SoupClient.config.waypoints;
+        if (list.isEmpty()) label(g, "soupclient.no_waypoints", x, top + TOP + 32);
+        for (int i = scroll; i < Math.min(list.size(), scroll + waypointRows()); i++) {
+            Config.Waypoint w = list.get(i);
+            int rowY = top + TOP + 25 + (i - scroll) * WAYPOINT_ROW;
+            Draw.round(g, left + SIDE + 6, rowY, panelWidth - SIDE - 34, 18, 5, Draw.CARD);
+            g.drawString(font, Draw.text(w.name()), x, rowY + 5, Draw.TEXT, false);
+            String info = w.x() + " / " + w.y() + " / " + w.z() + "  " + w.dimension();
+            if (minecraft.player != null && minecraft.level.dimension().identifier().getPath().equals(w.dimension())) {
+                info += "  " + (int) Math.sqrt(minecraft.player.blockPosition()
+                        .distSqr(new net.minecraft.core.BlockPos(w.x(), w.y(), w.z()))) + " m";
+            }
+            Component text = Draw.text(info);
+            g.drawString(font, text, left + panelWidth - 34 - font.width(text), rowY + 5, Draw.MUTED, false);
+        }
     }
 
     private void label(GuiGraphics g, String key, int x, int y) {
         g.drawString(font, tr(key), x, y, Draw.MUTED, false);
     }
 
+    /** Esc o "Hecho": primero cierra el modal. */
     @Override
     public void onClose() {
+        if (modal()) {
+            selected = null;
+            renaming = null;
+            rebuildWidgets();
+            return;
+        }
+        closeAll();
+    }
+
+    private void closeAll() {
         SoupClient.save();
         minecraft.setScreen(parent);
     }

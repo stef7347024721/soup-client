@@ -23,20 +23,29 @@ class CoreTest {
     @Test
     void configSurvivesMissingDamagedAndOutOfRangeFiles(@TempDir Path dir) throws Exception {
         Path file = dir.resolve("soupclient.json");
-        assertTrue(Config.load(file).modules.isEmpty());
+        assertEquals(4, Config.load(file).profiles.size());
 
+        // Un archivo de la 0.2 (sin perfiles) pasa al perfil Main sin perder ajustes.
         Files.writeString(file, "{\"modules\":{\"fps\":{\"enabled\":true,\"x\":9,\"scale\":0},\"bad\":null},\"zoom\":99}");
         Config config = Config.load(file);
-        assertEquals(1, config.modules.size());
-        assertEquals(1f, config.modules.get("fps").x);
-        assertEquals(0.5f, config.modules.get("fps").scale);
+        assertEquals("Main", config.profile);
+        assertEquals(1, config.active().size());
+        assertEquals(1f, config.active().get("fps").x);
+        assertEquals(0.5f, config.active().get("fps").scale);
         assertEquals(10f, config.zoom);
 
+        String copy = config.addProfile();
+        config.active().get("fps").enabled = false;
+        assertTrue(config.profiles.get("Main").get("fps").enabled);
+        assertTrue(!config.rename(copy, "Main") && !config.rename(copy, "  "));
+        assertTrue(config.rename(copy, "PvP"));
         config.save(file);
-        assertTrue(Config.load(file).modules.get("fps").enabled);
+        assertEquals("PvP", Config.load(file).profile);
+        config.remove("PvP");
+        assertEquals(4, config.profiles.size());
 
         Files.writeString(file, "{roto");
-        assertTrue(Config.load(file).modules.isEmpty());
+        assertEquals(4, Config.load(file).profiles.size());
         assertTrue(Files.exists(dir.resolve("soupclient.json.bak")));
     }
 

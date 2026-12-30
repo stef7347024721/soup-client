@@ -50,7 +50,7 @@ public enum Module {
     }
 
     public void bind(Config config) {
-        settings = config.modules.computeIfAbsent(id, key -> {
+        settings = config.active().computeIfAbsent(id, key -> {
             Config.Settings s = new Config.Settings();
             s.enabled = defaultEnabled;
             s.x = defaultX;

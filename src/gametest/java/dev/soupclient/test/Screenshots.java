@@ -1,8 +1,12 @@
 package dev.soupclient.test;
 
+import dev.soupclient.Config;
 import dev.soupclient.Module;
+import dev.soupclient.SoupClient;
 import dev.soupclient.gui.EditorScreen;
 import dev.soupclient.gui.MenuScreen;
+import java.util.function.Supplier;
+import net.minecraft.client.gui.screens.Screen;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
@@ -29,16 +33,21 @@ public class Screenshots implements FabricClientGameTest {
             context.runOnClient(mc -> mc.getToastManager().clear());
             context.waitTicks(5);
             context.takeScreenshot("1-hud");
-            context.setScreen(() -> new MenuScreen(null));
-            context.waitTicks(10);
-            context.takeScreenshot("2-menu");
-            context.setScreen(() -> new MenuScreen(null, Module.FPS));
-            context.waitTicks(10);
-            context.takeScreenshot("3-ajustes");
+            shot(context, () -> new MenuScreen(null), "2-menu");
+            shot(context, () -> new MenuScreen(null, Module.FPS), "3-opciones");
+            context.runOnClient(mc -> SoupClient.config.waypoints.add(new Config.Waypoint("Base", 100, -60, 40, "overworld")));
+            shot(context, () -> new MenuScreen(null, MenuScreen.Tab.WAYPOINTS), "5-waypoints");
+            shot(context, () -> new MenuScreen(null, MenuScreen.Tab.SETTINGS), "6-ajustes");
             context.setScreen(() -> new EditorScreen(null));
             context.waitTicks(10);
             context.takeScreenshot("4-editor");
             context.setScreen(() -> null);
         }
+    }
+
+    private static void shot(ClientGameTestContext context, Supplier<Screen> screen, String name) {
+        context.setScreen(screen::get);
+        context.waitTicks(10);
+        context.takeScreenshot(name);
     }
 }

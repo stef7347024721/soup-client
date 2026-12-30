@@ -7,11 +7,14 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 public final class Config {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+    private static final String[] DEFAULT_PROFILES = {"Testing", "Main", "Latest Version PvP", "Lower Version PvP"};
 
     public static final class Settings {
         public boolean enabled;
@@ -22,23 +25,53 @@ public final class Config {
         public boolean background = true;
     }
 
-    public Map<String, Settings> modules = new LinkedHashMap<>();
+    public record Waypoint(String name, int x, int y, int z, String dimension) {}
+
+    public Map<String, Map<String, Settings>> profiles = new LinkedHashMap<>();
+    public String profile = "Main";
+    public List<Waypoint> waypoints = new ArrayList<>();
     public float zoom = 4f;
+    /** Formato 0.2: se traslada al perfil Main al cargar. */
+    private Map<String, Settings> modules;
+
+    public Map<String, Settings> active() {
+        return profiles.get(profile);
+    }
+
+    /** Crea un perfil como copia del actual y lo selecciona. */
+    public String addProfile() {
+        int n = profiles.size() + 1;
+        while (profiles.containsKey("Profile " + n)) n++;
+        String name = "Profile " + n;
+        Map<String, Settings> copy = new LinkedHashMap<>();
+        active().forEach((id, s) -> copy.put(id, GSON.fromJson(GSON.toJson(s), Settings.class)));
+        profiles.put(name, copy);
+        profile = name;
+        return name;
+    }
+
+    /** Devuelve false si el nombre está vacío o ya existe. Conserva el orden. */
+    public boolean rename(String from, String to) {
+        String name = to.strip();
+        if (name.isEmpty() || !profiles.containsKey(from) || (!name.equals(from) && profiles.containsKey(name))) return false;
+        Map<String, Map<String, Settings>> next = new LinkedHashMap<>();
+        profiles.forEach((k, v) -> next.put(k.equals(from) ? name : k, v));
+        profiles = next;
+        if (profile.equals(from)) profile = name;
+        return true;
+    }
+
+    public void remove(String name) {
+        if (profiles.size() < 2) return;
+        profiles.remove(name);
+        if (profile.equals(name)) profile = profiles.keySet().iterator().next();
+    }
 
     public static Config load(Path file) {
-        if (!Files.exists(file)) return new Config();
+        if (!Files.exists(file)) return new Config().sanitize();
         try {
             Config config = GSON.fromJson(Files.readString(file, StandardCharsets.UTF_8), Config.class);
-            if (config == null) return new Config();
-            if (config.modules == null) config.modules = new LinkedHashMap<>();
-            config.modules.values().removeIf(s -> s == null);
-            for (Settings s : config.modules.values()) {
-                s.x = clamp(s.x, 0, 1, 0);
-                s.y = clamp(s.y, 0, 1, 0);
-                s.scale = clamp(s.scale, 0.5f, 2f, 1);
-            }
-            config.zoom = clamp(config.zoom, 1.5f, 10f, 4);
-            return config;
+            return (config == null ? new Config() : config).sanitize();
         } catch (IOException | RuntimeException e) {
             // Archivo dañado: se guarda una copia antes de usar los valores por defecto.
             try {
@@ -46,8 +79,31 @@ public final class Config {
             } catch (IOException ignored) {
                 SoupClient.LOGGER.warn("No se pudo copiar la configuración dañada", ignored);
             }
-            return new Config();
+            return new Config().sanitize();
         }
+    }
+
+    private Config sanitize() {
+        if (profiles == null) profiles = new LinkedHashMap<>();
+        profiles.values().removeIf(p -> p == null);
+        if (profiles.isEmpty()) {
+            for (String name : DEFAULT_PROFILES) profiles.put(name, new LinkedHashMap<>());
+            if (modules != null) profiles.get("Main").putAll(modules);
+        }
+        modules = null;
+        for (Map<String, Settings> p : profiles.values()) {
+            p.values().removeIf(s -> s == null);
+            for (Settings s : p.values()) {
+                s.x = clamp(s.x, 0, 1, 0);
+                s.y = clamp(s.y, 0, 1, 0);
+                s.scale = clamp(s.scale, 0.5f, 2f, 1);
+            }
+        }
+        if (profile == null || !profiles.containsKey(profile)) profile = profiles.keySet().iterator().next();
+        if (waypoints == null) waypoints = new ArrayList<>();
+        waypoints.removeIf(w -> w == null || w.name() == null || w.dimension() == null);
+        zoom = clamp(zoom, 1.5f, 10f, 4);
+        return this;
     }
 
     public void save(Path file) {

@@ -13,6 +13,20 @@ public class FlatButton extends AbstractButton {
     int background = Draw.CARD;
     int foreground = Draw.TEXT;
 
+    private String icon;
+    private int dot;
+
+    FlatButton icon(String icon) {
+        this.icon = icon;
+        return this;
+    }
+
+    /** Punto de color a la izquierda del texto (etiquetas de filtro). */
+    FlatButton dot(int color) {
+        this.dot = color;
+        return this;
+    }
+
     FlatButton(int x, int y, int w, int h, Component label, Runnable action) {
         super(x, y, w, h, label);
         this.action = action;
@@ -35,8 +49,14 @@ public class FlatButton extends AbstractButton {
         int fill = isHovered() && background == Draw.CARD ? Draw.HOVER : background;
         Draw.round(g, getX(), getY(), getWidth(), getHeight(), 6, fill);
         var font = Minecraft.getInstance().font;
-        g.drawString(font, getMessage(), getX() + (getWidth() - font.width(getMessage())) / 2,
-                getY() + (getHeight() - 8) / 2, foreground, false);
+        if (icon != null) {
+            int size = Math.min(10, getHeight() - 4);
+            Draw.icon(g, icon, getX() + (getWidth() - size) / 2, getY() + (getHeight() - size) / 2, size);
+            return;
+        }
+        int textX = getX() + (getWidth() - font.width(getMessage()) + (dot != 0 ? 8 : 0)) / 2;
+        if (dot != 0) Draw.round(g, textX - 8, getY() + getHeight() / 2 - 2, 4, 4, 2, dot);
+        g.drawString(font, getMessage(), textX, getY() + (getHeight() - 8) / 2, foreground, false);
     }
 
     @Override

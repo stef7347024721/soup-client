@@ -106,6 +106,17 @@ public final class SoupClient implements ClientModInitializer {
         return System.nanoTime() / 1_000_000;
     }
 
+    /** Cambia de perfil y vuelve a enlazar los módulos. */
+    public static void selectProfile(String name) {
+        config.profile = name;
+        for (Module module : Module.values()) {
+            boolean was = module.settings.enabled;
+            module.bind(config);
+            if (was != module.settings.enabled) module.applyVanillaToggle();
+        }
+        save();
+    }
+
     public static void save() {
         config.save(file);
     }

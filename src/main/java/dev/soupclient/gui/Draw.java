@@ -3,6 +3,7 @@ package dev.soupclient.gui;
 import dev.soupclient.SoupClient;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
 import net.minecraft.network.chat.Style;
@@ -10,8 +11,9 @@ import net.minecraft.resources.Identifier;
 
 /** Colores, fuente propia y rectángulos redondeados suavizados. */
 public final class Draw {
-    public static final int PANEL = 0xF5101115, CARD = 0xFF181A20, HOVER = 0xFF21242C, LINE = 0xFF2A2D36,
-            TEXT = 0xFFF2F3F7, MUTED = 0xFF8B90A0, ACCENT = 0xFFFFA94D;
+    public static final int PANEL = 0xC40E1014, CARD = 0xB81B1E26, HOVER = 0xD0272B36, LINE = 0x24FFFFFF,
+            TEXT = 0xFFF2F3F7, MUTED = 0xFF8B90A0, ACCENT = 0xFF3B82F6,
+            ON = 0xFF22A565, OFF = 0xFFC02E5C;
 
     public static final Style FONT = Style.EMPTY.withFont(
             new FontDescription.Resource(Identifier.fromNamespaceAndPath(SoupClient.MOD_ID, "ui")));
@@ -22,6 +24,23 @@ public final class Draw {
 
     public static Component text(Component value) {
         return value.copy().withStyle(FONT);
+    }
+
+    public static void icon(GuiGraphics g, String name, int x, int y, int size) {
+        g.blit(RenderPipelines.GUI_TEXTURED,
+                Identifier.fromNamespaceAndPath(SoupClient.MOD_ID, "textures/icon/" + name + ".png"),
+                x, y, 0, 0, size, size, size, size);
+    }
+
+    public static void centered(GuiGraphics g, Component text, int centerX, int y, int color) {
+        var font = Minecraft.getInstance().font;
+        g.drawString(font, text, centerX - font.width(text) / 2, y, color, false);
+    }
+
+    /** Borde de un píxel real: primero el borde y encima el relleno. */
+    public static void bordered(GuiGraphics g, int x, int y, int w, int h, int radius, int fill) {
+        round(g, x - 1, y - 1, w + 2, h + 2, radius + 1, LINE);
+        round(g, x, y, w, h, radius, fill);
     }
 
     public static void push(GuiGraphics g, float x, float y, float scale) {
