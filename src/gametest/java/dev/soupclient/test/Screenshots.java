@@ -49,7 +49,7 @@ public class Screenshots implements FabricClientGameTest {
             world.getServer().runCommand("give @a ender_pearl 16");
             world.getServer().runCommand("item replace entity @a armor.feet with iron_boots[damage=180]");
             world.getServer().runCommand("item replace entity @a weapon.offhand with shield");
-            world.getServer().runCommand("summon husk ~ ~ ~2 {NoAI:1b}");
+            world.getServer().runCommand("summon pig ~ ~ ~2 {NoAI:1b}");
             context.runOnClient(mc -> {
                 for (Module m : Module.values()) {
                     if (m.ordinal() >= Module.ITEMS.ordinal()) m.toggle();
@@ -58,9 +58,9 @@ public class Screenshots implements FabricClientGameTest {
             });
             context.waitTicks(40);
             context.runOnClient(mc -> {
-                var husk = mc.level.getEntitiesOfClass(net.minecraft.world.entity.monster.zombie.Husk.class,
+                var pig = mc.level.getEntitiesOfClass(net.minecraft.world.entity.animal.pig.Pig.class,
                         mc.player.getBoundingBox().inflate(6)).getFirst();
-                mc.gameMode.attack(mc.player, husk);
+                mc.gameMode.attack(mc.player, pig);
             });
             context.waitTicks(15);
             context.runOnClient(mc -> {
