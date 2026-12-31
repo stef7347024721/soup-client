@@ -239,9 +239,14 @@ public enum Module {
     }
 
     private void measure(Minecraft mc) {
+        if (HudVisuals.handles(this)) {
+            width = HudVisuals.width(this, lines, mc);
+            height = HudVisuals.height(this, lines);
+            return;
+        }
         if (this == KEYSTROKES) {
-            width = 62;
-            height = 78;
+            width = 82;
+            height = 100;
             return;
         }
         int w = 0;
@@ -268,6 +273,10 @@ public enum Module {
         if (width == 0) return;
         Minecraft mc = Minecraft.getInstance();
         float pixels = (float) mc.getWindow().getGuiScale() * settings.scale;
+        if (HudVisuals.handles(this)) {
+            HudVisuals.draw(g, this, lines, icons, width, height, pixels);
+            return;
+        }
         if (this == KEYSTROKES) {
             drawKeys(g, mc, pixels);
             return;
@@ -304,8 +313,8 @@ public enum Module {
 
     private static final Component[] KEY_LABELS = {Draw.text("W"), Draw.text("A"), Draw.text("S"), Draw.text("D"),
             Draw.text("LMB"), Draw.text("RMB"), Draw.text("———")};
-    private static final int[][] KEY_BOXES = {{21, 0, 20, 20}, {0, 21, 20, 20}, {21, 21, 20, 20}, {42, 21, 20, 20},
-            {0, 42, 30, 20}, {32, 42, 30, 20}, {0, 64, 62, 14}};
+    private static final int[][] KEY_BOXES = {{31, 18, 20, 20}, {10, 39, 20, 20}, {31, 39, 20, 20}, {52, 39, 20, 20},
+            {10, 60, 30, 20}, {42, 60, 30, 20}, {10, 82, 72, 12}};
     private static final int[] KEY_TEXT_X = new int[KEY_LABELS.length];
     private static int keyTextFont = -1;
     private KeyMapping[] keys;
@@ -321,12 +330,19 @@ public enum Module {
             }
             keyTextFont = fontGeneration;
         }
+        if (settings.background) {
+            Draw.panel(g, 0, 0, width, height, 7, 0xF209090D, pixels);
+            Draw.round(g, 1, 1, width - 2, height - 2, 6, 0xE6191922, pixels);
+        }
+        Draw.round(g, 8, 8, 10, 3, 2, 0xFF914DE0, pixels);
+        g.drawString(mc.font, title(), 23, 5, 0xFFB9A6D4, false);
         for (int i = 0; i < KEY_LABELS.length; i++) {
             int[] box = KEY_BOXES[i];
             boolean down = keys[i].isDown();
-            if (down) Draw.panel(g, box[0], box[1], box[2], box[3], 4, 0xE6FFFFFF, pixels);
-            else if (settings.background) Draw.panel(g, box[0], box[1], box[2], box[3], 4, 0xA6101116, pixels);
-            g.drawString(mc.font, KEY_LABELS[i], KEY_TEXT_X[i], box[1] + (box[3] - 8) / 2, down ? 0xFF101116 : settings.color, false);
+            if (down) Draw.panel(g, box[0], box[1], box[2], box[3], 4, 0xFF7135B8, pixels);
+            else if (settings.background) Draw.panel(g, box[0], box[1], box[2], box[3], 4, 0xFF252532, pixels);
+            g.drawString(mc.font, KEY_LABELS[i], KEY_TEXT_X[i], box[1] + (box[3] - 8) / 2,
+                    down ? 0xFFFFFFFF : settings.color, false);
         }
     }
 }
