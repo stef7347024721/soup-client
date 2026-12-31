@@ -49,7 +49,7 @@ public class Screenshots implements FabricClientGameTest {
             world.getServer().runCommand("give @a ender_pearl 16");
             world.getServer().runCommand("item replace entity @a armor.feet with iron_boots[damage=180]");
             world.getServer().runCommand("item replace entity @a weapon.offhand with shield");
-            world.getServer().runCommand("summon pig ~ ~ ~2 {NoAI:1b}");
+            world.getServer().runCommand("execute at @a run summon pig ~ ~ ~2 {NoAI:1b}");
             context.runOnClient(mc -> {
                 for (Module m : Module.values()) {
                     if (m.ordinal() >= Module.ITEMS.ordinal()) m.toggle();
@@ -64,7 +64,7 @@ public class Screenshots implements FabricClientGameTest {
             });
             context.waitTicks(15);
             context.runOnClient(mc -> {
-                if (SoupClient.COMBO.count() != 1) throw new AssertionError("combo=" + SoupClient.COMBO.count());
+                if (SoupClient.COMBO.count() != 1) throw new AssertionError("combo=" + SoupClient.COMBO.count() + " pendiente=" + SoupClient.COMBO.pendingId());
                 mc.getToastManager().clear();
             });
             context.waitTicks(2);
