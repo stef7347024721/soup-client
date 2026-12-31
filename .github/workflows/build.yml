@@ -12,6 +12,15 @@ jobs:
           distribution: temurin
           java-version: 21
       - run: sh gradlew build
+      - name: firmas
+        run: |
+          J=$(find . "$HOME/.gradle" -name 'minecraft-merged*.jar' ! -name '*sources*' | grep mappings | head -1)
+          cls() { javap -p -s -classpath "$J" "$@" ; }
+          cls net.minecraft.client.renderer.ScreenEffectRenderer | grep -A1 'renderFire' | sed 's/^/SIG /'
+          cls net.minecraft.client.renderer.ItemInHandRenderer | grep -A1 'renderArmWithItem' | sed 's/^/SIG /'
+          cls net.minecraft.world.item.ItemCooldowns | grep -A1 'getCooldownPercent' | sed 's/^/SIG /'
+          cls net.minecraft.world.phys.AABB | grep -A1 'distanceToSqr' | sed 's/^/SIG /'
+          cls -c net.minecraft.client.MouseHandler | awk '/void turnPlayer\(double\);/,/areturn|^$/' | grep -E 'turnPlayer|invoke' | sed 's/^/SIG /'
       - uses: actions/upload-artifact@v4
         with:
           name: soup-client
