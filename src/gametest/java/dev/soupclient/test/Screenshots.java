@@ -71,6 +71,15 @@ public class Screenshots implements FabricClientGameTest {
             context.takeScreenshot("7-pvp");
             shot(context, () -> new MenuScreen(null, Module.ZOOM), "8-zoom");
             context.setScreen(() -> null);
+
+            // Fuego bajo y barra de recarga.
+            world.getServer().runCommand("gamemode survival @a");
+            world.getServer().runOnServer(server -> server.getPlayerList().getPlayers().getFirst().setRemainingFireTicks(200));
+            context.runOnClient(mc -> mc.player.getCooldowns().addCooldown(new net.minecraft.world.item.ItemStack(
+                    net.minecraft.world.item.Items.ENDER_PEARL), 200));
+            context.waitTicks(40);
+            context.takeScreenshot("9-fuego");
+            context.setScreen(() -> null);
         }
     }
 
