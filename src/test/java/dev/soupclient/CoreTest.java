@@ -72,6 +72,28 @@ class CoreTest {
     }
 
     @Test
+    void comboCountsConfirmedHitsAndResets() {
+        Combo combo = new Combo();
+        combo.attack(1, 2.5);
+        combo.tick(false, false);
+        assertEquals(0, combo.count());
+        combo.tick(true, false);
+        combo.attack(1, 2.9);
+        combo.tick(true, false);
+        assertEquals(2, combo.count());
+        assertEquals(2.9, combo.distance());
+        combo.attack(2, 1.0);
+        combo.tick(true, false);
+        assertEquals(1, combo.count());
+        combo.tick(false, true);
+        assertEquals(0, combo.count());
+        combo.attack(2, 1.0);
+        combo.tick(true, false);
+        for (int i = 0; i < 61; i++) combo.tick(false, false);
+        assertEquals(0, combo.count());
+    }
+
+    @Test
     void positionsSnapAndSurviveResizes() {
         assertEquals(1f, HudLayout.toFraction(HudLayout.toPixels(1f, 400, 50), 400, 50));
         assertEquals(0f, HudLayout.toFraction(7, 400, 50));

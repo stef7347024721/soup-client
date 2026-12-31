@@ -14,6 +14,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffectUtil;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ArrowItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
@@ -29,7 +30,15 @@ public enum Module {
     EFFECTS(true, 1f, 0.45f),
     SPRINT(false, 1f, 1f),
     SNEAK(false, 1f, 0.91f),
-    ZOOM(true, 0f, 0f);
+    ZOOM(true, 0f, 0f),
+    // PvP: apagados por defecto.
+    ITEMS(false, 0.78f, 0.62f),
+    COOLDOWNS(false, 0.62f, 0.62f),
+    DURABILITY(false, 0.5f, 0.18f),
+    SATURATION(false, 0.22f, 0f),
+    COMBO(false, 0.22f, 0.095f),
+    LOWFIRE(false, 0f, 0f),
+    LOWSHIELD(false, 0f, 0f);
 
     private static final EquipmentSlot[] SLOTS = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
 
@@ -41,7 +50,10 @@ public enum Module {
     // Caché: se recalcula 20 veces por segundo y solo si cambia el texto.
     private final List<Component> lines = new ArrayList<>();
     private final List<String> raw = new ArrayList<>();
-    private final ItemStack[] armor = new ItemStack[4];
+    /** Filas con icono (armadura, objetos, recargas, durabilidad). */
+    private final ItemStack[] icons = new ItemStack[5];
+    private final float[] progress = new float[2];
+    private int rows;
     private int width, height;
     private int measuredFont = -1;
 
@@ -57,6 +69,7 @@ public enum Module {
             s.enabled = defaultEnabled;
             s.x = defaultX;
             s.y = defaultY;
+            if (this == DURABILITY) s.color = 0xFFFF6B81;
             return s;
         });
     }
@@ -68,7 +81,7 @@ public enum Module {
     }
 
     public boolean hasHud() {
-        return this != ZOOM;
+        return this != ZOOM && this != LOWFIRE && this != LOWSHIELD;
     }
 
     public Component title() {
@@ -132,18 +145,56 @@ public enum Module {
                 if (preview && next.isEmpty()) next.add(I18n.get("effect.minecraft.speed") + "  1:30");
             }
             case ARMOR -> {
-                for (int i = 0; i < SLOTS.length; i++) {
-                    armor[i] = player.getItemBySlot(SLOTS[i]);
+                rows = 0;
+                for (EquipmentSlot slot : SLOTS) {
+                    ItemStack stack = player.getItemBySlot(slot);
+                    if (!stack.isEmpty()) addRow(next, stack, stack.isDamageableItem() ? Integer.toString(remaining(stack)) : "");
                 }
-                if (preview && armor[0].isEmpty() && armor[1].isEmpty() && armor[2].isEmpty() && armor[3].isEmpty()) {
-                    armor[0] = new ItemStack(Items.IRON_HELMET);
-                    armor[1] = new ItemStack(Items.IRON_CHESTPLATE);
+                if (preview && rows == 0) {
+                    addRow(next, new ItemStack(Items.IRON_HELMET), "165");
+                    addRow(next, new ItemStack(Items.IRON_CHESTPLATE), "240");
                 }
-                for (ItemStack stack : armor) {
-                    if (!stack.isEmpty()) {
-                        next.add(stack.isDamageableItem() ? Integer.toString(stack.getMaxDamage() - stack.getDamageValue()) : "");
+            }
+            case DURABILITY -> {
+                rows = 0;
+                for (EquipmentSlot slot : SLOTS) {
+                    ItemStack stack = player.getItemBySlot(slot);
+                    // Aviso por debajo del 10 % de durabilidad.
+                    if (stack.isDamageableItem() && remaining(stack) * 10 < stack.getMaxDamage()) {
+                        addRow(next, stack, "! " + remaining(stack));
                     }
                 }
+                if (preview && rows == 0) addRow(next, new ItemStack(Items.IRON_BOOTS), "! 12");
+            }
+            case ITEMS -> {
+                int[] totals = new int[ITEM_ICONS.length];
+                var inventory = player.getInventory();
+                for (int i = 0; i < inventory.getContainerSize(); i++) {
+                    ItemStack stack = inventory.getItem(i);
+                    int kind = kind(stack);
+                    if (kind >= 0) totals[kind] += stack.getCount();
+                }
+                rows = 0;
+                for (int i = 0; i < totals.length; i++) {
+                    if (totals[i] > 0 || preview) addRow(next, ITEM_ICONS[i], Integer.toString(totals[i]));
+                }
+            }
+            case COOLDOWNS -> {
+                rows = 0;
+                for (int i = 0; i < COOLDOWN_ICONS.length; i++) {
+                    float left = player.getCooldowns().getCooldownPercent(COOLDOWN_ICONS[i], 0f);
+                    if (left > 0 || preview) {
+                        progress[rows] = left > 0 ? 1 - left : 0.6f;
+                        addRow(next, COOLDOWN_ICONS[i], "");
+                    }
+                }
+            }
+            case SATURATION -> next.add(I18n.get("soupclient.saturation",
+                    String.format(java.util.Locale.ROOT, "%.1f", player.getFoodData().getSaturationLevel())));
+            case COMBO -> {
+                next.add(I18n.get("soupclient.combo", SoupClient.COMBO.count()));
+                double blocks = SoupClient.COMBO.distance();
+                next.add(blocks > 0 ? String.format(java.util.Locale.ROOT, "%.2f m", blocks) : "- m");
             }
             default -> { }
         }
@@ -160,6 +211,33 @@ public enum Module {
         }
     }
 
+    private static final ItemStack[] ITEM_ICONS = {new ItemStack(Items.GOLDEN_APPLE), new ItemStack(Items.ENDER_PEARL),
+            new ItemStack(Items.TOTEM_OF_UNDYING), new ItemStack(Items.ARROW), new ItemStack(Items.SPLASH_POTION)};
+    private static final ItemStack[] COOLDOWN_ICONS = {new ItemStack(Items.ENDER_PEARL), new ItemStack(Items.SHIELD)};
+
+    /** Índice en ITEM_ICONS, o -1 si no se cuenta. */
+    private static int kind(ItemStack stack) {
+        if (stack.is(Items.GOLDEN_APPLE) || stack.is(Items.ENCHANTED_GOLDEN_APPLE)) return 0;
+        if (stack.is(Items.ENDER_PEARL)) return 1;
+        if (stack.is(Items.TOTEM_OF_UNDYING)) return 2;
+        if (stack.getItem() instanceof ArrowItem) return 3;
+        if (stack.is(Items.SPLASH_POTION) || stack.is(Items.LINGERING_POTION)) return 4;
+        return -1;
+    }
+
+    private static int remaining(ItemStack stack) {
+        return stack.getMaxDamage() - stack.getDamageValue();
+    }
+
+    private void addRow(List<String> next, ItemStack stack, String text) {
+        icons[rows++] = stack;
+        next.add(text);
+    }
+
+    private boolean iconRows() {
+        return this == ARMOR || this == ITEMS || this == DURABILITY || this == COOLDOWNS;
+    }
+
     private void measure(Minecraft mc) {
         if (this == KEYSTROKES) {
             width = 62;
@@ -168,8 +246,8 @@ public enum Module {
         }
         int w = 0;
         for (Component line : lines) w = Math.max(w, mc.font.width(line));
-        if (this == ARMOR) {
-            width = lines.isEmpty() ? 0 : w + 30;
+        if (iconRows()) {
+            width = lines.isEmpty() ? 0 : this == COOLDOWNS ? 72 : w + 30;
             height = lines.isEmpty() ? 0 : lines.size() * 18 + 6;
         } else {
             width = lines.isEmpty() ? 0 : w + 12;
@@ -195,13 +273,15 @@ public enum Module {
             return;
         }
         if (settings.background) Draw.panel(g, 0, 0, width, height, 5, 0xA6101116, pixels);
-        if (this == ARMOR) {
-            int row = 0;
-            for (ItemStack stack : armor) {
-                if (stack == null || stack.isEmpty() || row >= lines.size()) continue;
-                g.renderItem(stack, 4, 3 + row * 18);
-                g.drawString(mc.font, lines.get(row), 24, 7 + row * 18, settings.color, false);
-                row++;
+        if (iconRows()) {
+            for (int row = 0; row < lines.size(); row++) {
+                g.renderItem(icons[row], 4, 3 + row * 18);
+                if (this == COOLDOWNS) {
+                    g.fill(24, 10 + row * 18, 66, 13 + row * 18, 0x40FFFFFF);
+                    g.fill(24, 10 + row * 18, 24 + (int) (42 * progress[row]), 13 + row * 18, settings.color);
+                } else {
+                    g.drawString(mc.font, lines.get(row), 24, 7 + row * 18, settings.color, false);
+                }
             }
             return;
         }

@@ -43,6 +43,34 @@ public class Screenshots implements FabricClientGameTest {
             context.waitTicks(10);
             context.takeScreenshot("4-editor");
             context.setScreen(() -> null);
+
+            // Funciones PvP encendidas, con objetos, fuego y escudo para ver que los Mixins cargan.
+            world.getServer().runCommand("give @a golden_apple 8");
+            world.getServer().runCommand("give @a ender_pearl 16");
+            world.getServer().runCommand("item replace entity @a armor.feet with iron_boots[damage=180]");
+            world.getServer().runCommand("item replace entity @a weapon.offhand with shield");
+            world.getServer().runCommand("summon husk ~ ~ ~2 {NoAI:1b}");
+            context.runOnClient(mc -> {
+                for (Module m : Module.values()) {
+                    if (m.ordinal() >= Module.ITEMS.ordinal()) m.toggle();
+                }
+                SoupClient.config.zoomSlow = true;
+            });
+            context.waitTicks(40);
+            context.runOnClient(mc -> {
+                var husk = mc.level.getEntitiesOfClass(net.minecraft.world.entity.monster.zombie.Husk.class,
+                        mc.player.getBoundingBox().inflate(6)).getFirst();
+                mc.gameMode.attack(mc.player, husk);
+            });
+            context.waitTicks(15);
+            context.runOnClient(mc -> {
+                if (SoupClient.COMBO.count() != 1) throw new AssertionError("combo=" + SoupClient.COMBO.count());
+                mc.getToastManager().clear();
+            });
+            context.waitTicks(2);
+            context.takeScreenshot("7-pvp");
+            shot(context, () -> new MenuScreen(null, Module.ZOOM), "8-zoom");
+            context.setScreen(() -> null);
         }
     }
 

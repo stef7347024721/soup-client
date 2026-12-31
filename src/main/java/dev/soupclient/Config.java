@@ -31,6 +31,8 @@ public final class Config {
     public String profile = "Main";
     public List<Waypoint> waypoints = new ArrayList<>();
     public float zoom = 4f;
+    /** Menos sensibilidad del ratón mientras hay zoom. */
+    public boolean zoomSlow;
     /** Formato 0.2: se traslada al perfil Main al cargar. */
     private Map<String, Settings> modules;
 

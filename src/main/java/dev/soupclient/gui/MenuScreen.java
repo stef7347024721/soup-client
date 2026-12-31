@@ -29,16 +29,17 @@ public final class MenuScreen extends Screen {
         boolean matches(Module m) {
             return switch (this) {
                 case ALL -> true;
-                case NEW -> m == Module.KEYSTROKES || m == Module.ZOOM;
+                case NEW -> m.ordinal() >= Module.ITEMS.ordinal();
                 case HUD -> m.hasHud() && m != Module.PING && m != Module.SPRINT && m != Module.SNEAK;
                 case SERVER -> m == Module.PING;
-                case MECHANIC -> m == Module.SPRINT || m == Module.SNEAK || m == Module.ZOOM;
+                case MECHANIC -> m == Module.SPRINT || m == Module.SNEAK || !m.hasHud();
             };
         }
     }
 
     private static final Module[] ORDER = {Module.FPS, Module.CPS, Module.SPRINT, Module.SNEAK, Module.ZOOM, Module.ARMOR,
-            Module.KEYSTROKES, Module.COORDS, Module.EFFECTS, Module.PING, Module.CLOCK};
+            Module.KEYSTROKES, Module.COORDS, Module.EFFECTS, Module.PING, Module.CLOCK, Module.ITEMS, Module.COOLDOWNS,
+            Module.DURABILITY, Module.SATURATION, Module.COMBO, Module.LOWFIRE, Module.LOWSHIELD};
     private static final int[] COLORS = {0xFFFFFFFF, 0xFF3B82F6, 0xFFFF6B81, 0xFF7CE38B, 0xFFFFA94D, 0xFFC79BFF};
     private static final int TOP = 26, SIDE = 112, WAYPOINT_ROW = 20;
 
@@ -291,7 +292,12 @@ public final class MenuScreen extends Screen {
         if (selected == Module.ZOOM) {
             addRenderableWidget(new FlatButton(x, y, 16, 16, Draw.text("-"), () -> zoomBy(-0.5f)));
             addRenderableWidget(new FlatButton(x + 64, y, 16, 16, Draw.text("+"), () -> zoomBy(0.5f)));
-        } else {
+            boolean slow = SoupClient.config.zoomSlow;
+            addRenderableWidget(new FlatButton(x + 36, y + 44, 44, 16, tr(slow ? "options.on" : "options.off"), () -> {
+                SoupClient.config.zoomSlow = !SoupClient.config.zoomSlow;
+                changed();
+            }).colors(slow ? Draw.ON : Draw.CARD, Draw.TEXT));
+        } else if (selected.hasHud()) {
             for (int i = 0; i < COLORS.length; i++) {
                 int color = COLORS[i];
                 addRenderableWidget(new FlatButton(x + i * 18, y, 14, 14, Draw.text(s.color == color ? "•" : " "), () -> {
@@ -404,6 +410,11 @@ public final class MenuScreen extends Screen {
             label(g, "soupclient.zoom_level", x, y);
             Draw.centered(g, Draw.text(SoupClient.config.zoom + "x"), modalX + 120, y, Draw.TEXT);
             label(g, "soupclient.zoom_key", x, y + 24);
+            label(g, "soupclient.zoom_slow", x, y + 48);
+            return;
+        }
+        if (!selected.hasHud()) {
+            label(g, "soupclient.no_options", x, y);
             return;
         }
         label(g, "soupclient.color", x, y - 1);

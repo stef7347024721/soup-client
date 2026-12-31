@@ -60,5 +60,16 @@
   "soupclient.grid": "Grid",
   "soupclient.sort": "Sort",
   "soupclient.add_waypoint": "Save current position",
-  "soupclient.no_waypoints": "No waypoints yet."
+  "soupclient.no_waypoints": "No waypoints yet.",
+  "soupclient.module.items": "PvP counter",
+  "soupclient.module.cooldowns": "Cooldowns",
+  "soupclient.module.durability": "Armor warning",
+  "soupclient.module.saturation": "Saturation",
+  "soupclient.module.combo": "Combo",
+  "soupclient.module.lowfire": "Low fire",
+  "soupclient.module.lowshield": "Low shield",
+  "soupclient.saturation": "Saturation %s",
+  "soupclient.combo": "Combo %s",
+  "soupclient.zoom_slow": "Slow mouse",
+  "soupclient.no_options": "No settings."
 }

@@ -6,6 +6,7 @@ import dev.soupclient.gui.EditorScreen;
 import dev.soupclient.gui.MenuScreen;
 import java.nio.file.Path;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
@@ -21,6 +22,8 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.LivingEntity;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,6 +33,9 @@ public final class SoupClient implements ClientModInitializer {
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
     public static final CpsCounter LEFT = new CpsCounter();
     public static final CpsCounter RIGHT = new CpsCounter();
+
+    public static final Combo COMBO = new Combo();
+    private static int lastTargetHurt, lastSelfHurt;
 
     public static Config config;
     private static final Module[] MODULES = Module.values(); // values() copia el array en cada llamada
@@ -58,6 +64,15 @@ public final class SoupClient implements ClientModInitializer {
 
         ClientTickEvents.END_CLIENT_TICK.register(SoupClient::tick);
 
+        // Solo anota a quién se ha atacado; devuelve PASS para no cambiar nada.
+        AttackEntityCallback.EVENT.register((player, level, hand, target, hit) -> {
+            if (level.isClientSide() && Module.COMBO.settings.enabled && target instanceof LivingEntity living) {
+                COMBO.attack(living.getId(), Math.sqrt(living.getBoundingBox().distanceToSqr(player.getEyePosition())));
+                lastTargetHurt = living.hurtTime;
+            }
+            return InteractionResult.PASS;
+        });
+
         HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,
                 Identifier.fromNamespaceAndPath(MOD_ID, "hud"), (g, delta) -> renderHud(g));
 
@@ -80,10 +95,23 @@ public final class SoupClient implements ClientModInitializer {
         zoomNow += ((zooming ? config.zoom : 1f) - zoomNow) * 0.6f;
         if (!zooming && zoomNow < 1.01f) zoomNow = 1f;
 
+        if (Module.COMBO.settings.enabled) tickCombo(mc);
+
         boolean editing = mc.screen instanceof EditorScreen;
         for (Module module : MODULES) {
             if (module.settings.enabled && module.hasHud()) module.update(mc, editing);
         }
+    }
+
+    private static void tickCombo(Minecraft mc) {
+        if (mc.player == null || mc.level == null) return;
+        boolean targetHit = false;
+        if (COMBO.pendingId() != -1 && mc.level.getEntity(COMBO.pendingId()) instanceof LivingEntity target) {
+            targetHit = target.hurtTime > lastTargetHurt;
+            lastTargetHurt = target.hurtTime;
+        }
+        COMBO.tick(targetHit, mc.player.hurtTime > lastSelfHurt);
+        lastSelfHurt = mc.player.hurtTime;
     }
 
     public static float zoom(float partialTick) {

@@ -60,5 +60,16 @@
   "soupclient.grid": "Cuadrícula",
   "soupclient.sort": "Orden",
   "soupclient.add_waypoint": "Guardar posición actual",
-  "soupclient.no_waypoints": "Aún no hay waypoints."
+  "soupclient.no_waypoints": "Aún no hay waypoints.",
+  "soupclient.module.items": "Contador PvP",
+  "soupclient.module.cooldowns": "Recargas",
+  "soupclient.module.durability": "Aviso armadura",
+  "soupclient.module.saturation": "Saturación",
+  "soupclient.module.combo": "Combo",
+  "soupclient.module.lowfire": "Fuego bajo",
+  "soupclient.module.lowshield": "Escudo bajo",
+  "soupclient.saturation": "Saturación %s",
+  "soupclient.combo": "Combo %s",
+  "soupclient.zoom_slow": "Menos sens.",
+  "soupclient.no_options": "Sin ajustes."
 }
