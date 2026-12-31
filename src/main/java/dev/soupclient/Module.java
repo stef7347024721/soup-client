@@ -1,6 +1,7 @@
 package dev.soupclient;
 
 import dev.soupclient.gui.Draw;
+import dev.soupclient.gui.HudVisuals;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
