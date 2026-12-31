@@ -7,6 +7,9 @@ Mod de cliente para Minecraft Java 1.21.11 (Fabric). Sin hacks.
 - Menú: pausa (Esc) y botón "soup client", abajo a la izquierda.
 - "Editar HUD": arrastra para mover, rueda para cambiar el tamaño.
 - Zoom: mantén C (se cambia en Opciones > Controles).
+- Funciones PvP (apagadas al instalar, se activan en el menú): contador de objetos, recargas de perla y escudo,
+  aviso de armadura por debajo del 10 %, saturación, combo y distancia, fuego bajo, escudo bajo.
+- Sensibilidad reducida con zoom: opciones del módulo Zoom ("Menos sens.").
 - Ajustes guardados en `config/soupclient.json`.
 
 ## Compilar
