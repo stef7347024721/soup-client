@@ -81,6 +81,14 @@ public class Screenshots implements FabricClientGameTest {
             context.takeScreenshot("9-fuego");
             context.setScreen(() -> null);
         }
+
+        // Menú principal (ya sin mundo): tamaño normal y ventana pequeña.
+        context.waitTicks(60);
+        context.runOnClient(mc -> mc.getToastManager().clear());
+        context.takeScreenshot("10-titulo");
+        context.getInput().resizeWindow(640, 480);
+        context.waitTicks(20);
+        context.takeScreenshot("11-titulo-pequeno");
     }
 
     private static void shot(ClientGameTestContext context, Supplier<Screen> screen, String name) {

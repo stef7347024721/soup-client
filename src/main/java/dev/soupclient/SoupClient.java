@@ -4,8 +4,10 @@ import com.mojang.blaze3d.platform.InputConstants;
 import dev.soupclient.gui.Draw;
 import dev.soupclient.gui.EditorScreen;
 import dev.soupclient.gui.MenuScreen;
+import dev.soupclient.gui.TitleStyle;
 import java.nio.file.Path;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -20,6 +22,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.InteractionResult;
@@ -75,6 +78,13 @@ public final class SoupClient implements ClientModInitializer {
 
         HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,
                 Identifier.fromNamespaceAndPath(MOD_ID, "hud"), (g, delta) -> renderHud(g));
+
+        // Fase posterior a la normal: así Mod Menu ya ha añadido su botón cuando recolocamos.
+        Identifier late = Identifier.fromNamespaceAndPath(MOD_ID, "late");
+        ScreenEvents.AFTER_INIT.addPhaseOrdering(Event.DEFAULT_PHASE, late);
+        ScreenEvents.AFTER_INIT.register(late, (client, screen, width, height) -> {
+            if (screen instanceof TitleScreen) TitleStyle.layout(Screens.getButtons(screen), width, height);
+        });
 
         ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
             // Con F3+Esc el menú de pausa no tiene botones: no añadimos el nuestro.

@@ -15,10 +15,7 @@ jobs:
       - name: firmas
         run: |
           jar=$(find . $HOME/.gradle -name 'minecraft*1.21.11*.jar' -path '*mappings*' | grep -v sources | head -1); echo "$jar"
-          for c in gui.screens.TitleScreen gui.components.AbstractButton 'gui.components.SpriteIconButton$CenteredIcon' gui.components.LogoRenderer; do
-            echo "=== $c"; javap -p -c -cp "$jar" "net.minecraft.client.$c" | grep -E '^  [a-zA-Z].*\(|Method |^  (public|private|protected)|Field .*:' | sed 's/^ *//' | grep -vE 'Ljava/lang/Object|StringBuilder'
-          done
-          echo "=== Screen"; javap -p -cp "$jar" net.minecraft.client.gui.screens.Screen | grep -iE 'render|panorama|blur'
+          javap -p -c -cp "$jar" com.mojang.realmsclient.gui.screens.RealmsNotificationsScreen | grep -A45 -E 'void drawIcons|void render\(' || true
       - uses: actions/upload-artifact@v4
         with:
           name: soup-client

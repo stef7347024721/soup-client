@@ -71,5 +71,6 @@
   "soupclient.saturation": "Saturación %s",
   "soupclient.combo": "Combo %s",
   "soupclient.zoom_slow": "Menos sens.",
-  "soupclient.no_options": "Sin ajustes."
+  "soupclient.no_options": "Sin ajustes.",
+  "soupclient.title.quit": "Salir"
 }
