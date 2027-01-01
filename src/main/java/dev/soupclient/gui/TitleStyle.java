@@ -18,11 +18,13 @@ import net.minecraft.util.ARGB;
 /** Menú principal: recoloca los botones originales y dibuja fondo, logo y piel de botón. */
 public final class TitleStyle {
     // Paleta propia de estas pantallas; la de Draw no se toca.
-    private static final int BASE = 0xFF0B0B0F, GREY = 0xFF2A2A32, PURPLE = 0xFF4C1D95, LIT = 0xFF6D28D9,
+    private static final int SHADE = 0x660B0B0F, GREY = 0xFF2A2A32, PURPLE = 0xFF4C1D95, LIT = 0xFF6D28D9,
             TEXT = 0xFFF4F4F5, MUTED = 0xFFA1A1AA;
 
     private static final int RADIUS = 7, GAP = 6, SMALL_H = 20;
     private static final Identifier ICON = Identifier.fromNamespaceAndPath(SoupClient.MOD_ID, "icon.png");
+    private static final Identifier PHOTO = Identifier.fromNamespaceAndPath(SoupClient.MOD_ID, "textures/gui/title.png");
+    private static final int PHOTO_W = 500, PHOTO_H = 281;
     private static final Component NAME = Draw.text("soup client");
 
     private static int headerY, headerH, realmsRight, realmsY;
@@ -93,8 +95,13 @@ public final class TitleStyle {
 
     public static void background(GuiGraphics g) {
         int w = g.guiWidth(), h = g.guiHeight();
-        g.fill(0, 0, w, h, BASE);
-        g.fillGradient(0, h / 4, w, h, 0x004C1D95, 0x804C1D95);
+        // La foto cubre toda la ventana sin deformarse: se recorta lo que sobre.
+        float scale = Math.max((float) w / PHOTO_W, (float) h / PHOTO_H);
+        int dw = (int) Math.ceil(PHOTO_W * scale), dh = (int) Math.ceil(PHOTO_H * scale);
+        g.blit(RenderPipelines.GUI_TEXTURED, PHOTO, (w - dw) / 2, (h - dh) / 2, 0, 0, dw, dh, dw, dh);
+        // Velo oscuro y degradado morado para que los botones y el texto se lean.
+        g.fill(0, 0, w, h, SHADE);
+        g.fillGradient(0, h / 2, w, h, 0x004C1D95, 0x604C1D95);
     }
 
     /** Icono y nombre centrados, en el sitio del logo de Minecraft. */
