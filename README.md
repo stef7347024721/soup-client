@@ -4,6 +4,7 @@ Mod de cliente para Minecraft Java 1.21.11 (Fabric). Sin hacks.
 
 ## Usar
 - Instala Fabric Loader 0.18.1 o superior, Fabric API para 1.21.11 y el jar de soup client.
+- Menú principal propio (fondo morado, botones redondeados).
 - Menú: pausa (Esc) y botón "soup client", abajo a la izquierda.
 - "Editar HUD": arrastra para mover, rueda para cambiar el tamaño.
 - Zoom: mantén C (se cambia en Opciones > Controles).
